@@ -1,0 +1,80 @@
+# OpenRoad
+
+Turn any drive into a signal, sign and pavement survey.
+
+A phone in a windscreen mount records what the driver already sees. Afterwards,
+OpenRoad reads that footage against the GPS track, the accelerometer trace and
+the open data an agency already publishes, and cuts out the exact frames that
+matter — so the fieldwork is a drive rather than a stop-and-photograph round.
+
+No special vehicle, no second operator, no proprietary format. The findings
+outlive the footage: the video can be deleted to reclaim the phone and the
+dated record of what was seen stays.
+
+## What it looks for
+
+| | |
+|---|---|
+| **Signal sight distance** | A photo of each signal from the distance a driver at the posted speed needs to see it, using the CA-MUTCD table. |
+| **Rough pavement** | The accelerometer watches for stretches that shake the car, and a frame is pulled from just before each one. |
+| **Roadside assets** | Signs, markings and anything else on a CSV you supply, photographed from the direction you say to approach it. |
+| **Transit stops** | Every stop in a GTFS feed, photographed from the side a rider approaches it. GBFS does the same for docked bike share. |
+| **Anything unlisted** | Tap the screen while driving and OpenRoad logs where you were and which way you were facing. That log goes straight back in as the input file for the next pass. |
+
+It can also read the signal's colour from the camera at 10 Hz and write a log
+per junction, so what the street displayed can be laid beside what the
+controller reported. That is a measurement instrument, not a driving aid — it
+is off by default and must not be relied on to drive.
+
+## How it works
+
+1. **Load what to look for** — a [GTSS](https://www.gtss.dev) feed of an
+   agency's signals, a [GTFS](https://gtfs.org) transit feed, a CSV of assets,
+   or all of them. Stored on the device, so a drive is processed offline.
+2. **Drive and record** — camera, GPS and accelerometer run together against
+   one clock. Nothing is analysed while driving; the phone's job is to capture
+   cleanly.
+3. **Process** — the track is matched against everything loaded, and the frame
+   at the right distance from each target is cut out of the video.
+4. **Tag and export** — swipe through what came back, tag it in your own
+   vocabulary, and export a photo bundle, a PDF or GeoJSON for a GIS.
+
+The video is never modified. Labels are drawn onto the extracted photos, not
+onto the footage, so the original stays the clean evidence everything was cut
+from.
+
+## Privacy
+
+Everything stays on the device. There is no backend, no account, no analytics
+and no third-party SDK. The only outbound requests are downloading a feed from
+a URL you type in, and Apple's own MapKit drawing maps. Video, tracks and
+photographs leave only when you export them yourself.
+
+## Building
+
+Requires Xcode 16 or later and an iPhone running iOS 16.0 or later. The app
+needs the rear camera and a GPS fix, so the simulator can show the interface
+but cannot record a drive.
+
+```
+open SSOSS.xcodeproj
+```
+
+`SSOSSKit` is a local Swift package holding the pure logic — geometry, feed
+parsing, sight-distance maths, export formats. It has no dependencies, builds
+on macOS, and carries the test suite:
+
+```
+cd SSOSSKit && swift test
+```
+
+Set `DEVELOPMENT_TEAM` to your own in the target's signing settings; the value
+committed here is the author's.
+
+## Status
+
+Not yet on the App Store. Version 1.0, in preparation for TestFlight.
+
+## Licence
+
+MIT — see [LICENSE](LICENSE).

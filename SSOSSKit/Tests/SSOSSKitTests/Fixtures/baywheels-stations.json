@@ -1,0 +1,70 @@
+{
+ "last_updated": 1,
+ "ttl": 60,
+ "data": {
+  "stations": [
+   {
+    "station_id": "dc2f7685-c3e3-4536-b78b-740479cbb207",
+    "name": "San Jose Diridon Station",
+    "short_name": "SJ-M7-1",
+    "lat": 37.329732,
+    "lon": -121.901782,
+    "capacity": 35
+   },
+   {
+    "station_id": "68c89d1f-407a-4550-a2b7-ecf0ad7ee422",
+    "name": "San Carlos St at Meridian Ave",
+    "short_name": "SJ-M4",
+    "lat": 37.3233446905968,
+    "lon": -121.91349685192107,
+    "capacity": 19
+   },
+   {
+    "station_id": "bae9be55-04d4-4641-9781-3d1c4b6950f1",
+    "name": "Saint James Park",
+    "short_name": "SJ-L10",
+    "lat": 37.339301,
+    "lon": -121.889937,
+    "capacity": 15
+   },
+   {
+    "station_id": "30429aed-9a47-4fd9-87fa-0db835aa8265",
+    "name": "17th St at Santa Clara St",
+    "short_name": "SJ-L13",
+    "lat": 37.34398467798214,
+    "lon": -121.87438488006593,
+    "capacity": 19
+   },
+   {
+    "station_id": 9001,
+    "name": "Numeric id",
+    "lat": "37.80",
+    "lon": "-122.27",
+    "capacity": 12
+   },
+   {
+    "station_id": "",
+    "name": "Blank id",
+    "lat": 37.8,
+    "lon": -122.27
+   },
+   {
+    "station_id": "off-earth",
+    "name": "Off the Earth",
+    "lat": 999,
+    "lon": -122.27
+   },
+   {
+    "station_id": "dc2f7685-c3e3-4536-b78b-740479cbb207",
+    "name": "Duplicate",
+    "lat": 37.8,
+    "lon": -122.27
+   },
+   {
+    "station_id": "no-name",
+    "lat": 37.81,
+    "lon": -122.28
+   }
+  ]
+ }
+}

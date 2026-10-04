@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>UILaunchScreen</key>
+	<dict/>
+
+	<key>NSMotionUsageDescription</key>
+	<string>OpenRoad reads the accelerometer while you drive to find rough pavement and to notice harsh braking or acceleration.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>OpenRoad records video of the road ahead so it can pull out the frame where each traffic signal first becomes visible.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>OpenRoad records your position while driving to work out where each intersection came into view. The track is saved on this device.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Allowing location always lets OpenRoad keep recording the GPS track and the accelerometer when the screen is off. Video recording stops when the app leaves the screen. Everything is saved on this device.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>OpenRoad saves the sight-distance images it produces to your photo library when you ask it to.</string>
+
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
+
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>video-camera</string>
+		<string>gps</string>
+	</array>
+
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+</dict>
+</plist>

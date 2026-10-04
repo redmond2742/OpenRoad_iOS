@@ -1,0 +1,508 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0F404EE8F8FA476FB2C64544 /* RouteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7E4FCC6AA654491BD01ABEE /* RouteView.swift */; };
+		430BA1A50A7A448EAD1CA82F /* MapCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42C0BAA3046145E9B91AF626 /* MapCanvas.swift */; };
+		FF9CE43EF0B8460AB67AEC58 /* RecentRunsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 209322756CC441DDB1FB0459 /* RecentRunsView.swift */; };
+		A1DE000B000000000000000B /* SignalLogsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1DE000C000000000000000C /* SignalLogsView.swift */; };
+		A1DE00010000000000000001 /* DrivingEventsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1DE00020000000000000002 /* DrivingEventsView.swift */; };
+		C2F6FD89B8324B5CBB18FE2F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BF44507E55B740DCBF122EC3 /* Assets.xcassets */; };
+		A1DE00200000000000000020 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A1DE00210000000000000021 /* PrivacyInfo.xcprivacy */; };
+		A606C22E2A6348DA9CE4F7D3 /* ApproachPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 537E71646F6148BB9B389A8A /* ApproachPickerView.swift */; };
+		1584ADCFA21B42C082057E05 /* RecordingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A007C894C92646BA94334F9A /* RecordingStore.swift */; };
+		F8D31E50197F46E0882FFA0B /* RecordingJournal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D331B675A344FAC954146D9 /* RecordingJournal.swift */; };
+		A1DE00090000000000000009 /* SignalWatchService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1DE000A000000000000000A /* SignalWatchService.swift */; };
+		A1DE00070000000000000007 /* SignalLogStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1DE00080000000000000008 /* SignalLogStore.swift */; };
+		A1DE00050000000000000005 /* SignalStateDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1DE00060000000000000006 /* SignalStateDetector.swift */; };
+		A1DE00030000000000000003 /* CoverageService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1DE00040000000000000004 /* CoverageService.swift */; };
+		1B65B60114E34E938A1EC7D4 /* FeedSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3361D84CB6A74754A6C1CAE7 /* FeedSummary.swift */; };
+		2BB546563EEA4C5787C6B540 /* RouteGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 210FA4CF0A2644E1B4896123 /* RouteGuide.swift */; };
+		05CA36C6DDED48C49F6278D7 /* MotionRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60DFF36924624937B3C10A8B /* MotionRecorder.swift */; };
+		211CD518758A493FA715BF16 /* ExportBundleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF547308AAF64358BF6A1C5C /* ExportBundleView.swift */; };
+		E583A31149D54033B550ACD1 /* VideoStorageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F16C1DFD6AEB475387CBF970 /* VideoStorageView.swift */; };
+		00AE0B84843C4B79A2310252 /* MarkupEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9421D1B868EE45739C955CDE /* MarkupEditorView.swift */; };
+		C14D5E09C2954E7B9FC31E9C /* PhotoBundleExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BC1387A23144C428BD28A5E /* PhotoBundleExporter.swift */; };
+		216FDE154F1444E5BDAEA4C7 /* TapMarkRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30A1513D44740D19C850AA2 /* TapMarkRecorder.swift */; };
+		33B76D5DC6E5417AB73D0221 /* PhotoPDFExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7ABDE11C392420F894765DD /* PhotoPDFExporter.swift */; };
+		046B3E7DB9DC4FB58702C161 /* PhotoMapSnapshotter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9487F7F159F147DFB8F027E3 /* PhotoMapSnapshotter.swift */; };
+		1B3C7254A3BE470DBA36D954 /* MarkupRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD83D5D290B5461191DD9989 /* MarkupRenderer.swift */; };
+		F62AADA6ADAB4B1FAB2EDE18 /* MarkupStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BFA4AE7EFA8432EAF874ED1 /* MarkupStore.swift */; };
+		399CC4D3F2EB4FD29AA45D76 /* ApproachesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2738942122E341AD889F25E5 /* ApproachesView.swift */; };
+		420F2253CDE34CACB81E0196 /* SSOSSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6BA185381C4440E93751F12 /* SSOSSApp.swift */; };
+		47E8918C2924412EBE41B871 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A88686D8659F45B28929A6E9 /* AppSettings.swift */; };
+		48A6799D1A184A4EB4967433 /* MapLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 182D1608AE7749F2BCE25EC3 /* MapLayer.swift */; };
+		589D24A7E2354122B5619E9B /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E8B7AFC1BF2491DB17D720C /* AppState.swift */; };
+		5A15BD2D26C4431B85547461 /* TrackRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF59512511914A62AFC5865F /* TrackRecorder.swift */; };
+		5E584A738E6F44EE9C29253A /* StatusMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10384ED5F2648D9A37E0D41 /* StatusMenu.swift */; };
+		5B76035881D24C46B6D29D01 /* FeedFormatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0764B15C1B443378DAA36DB /* FeedFormatsView.swift */; };
+		3139CBA9603A46ED81C283B8 /* AboutOpenRoadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CFC7C2B8C894AEDBC38BCA5 /* AboutOpenRoadView.swift */; };
+		49E504818D2B4633B83DCBA4 /* ExportGeoJSONView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8ABF95A8B0242F190AA3388 /* ExportGeoJSONView.swift */; };
+		BD4E8A8D86134CD680D230FD /* TagSchemeEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37F16177754048EAABD85D8D /* TagSchemeEditorView.swift */; };
+		637525A6C80A483597A28508 /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A4D957363CF41F9B9553BA8 /* LibraryView.swift */; };
+		6E92282D411A49C8AC2EC416 /* SignalDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 861DC12904CF486BB3A74CF5 /* SignalDetailView.swift */; };
+		77B14F9E08954F8C9EDF65A1 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4954B86BB7BA40968662E901 /* SettingsView.swift */; };
+		828493FBCA4541C087E8CC27 /* ReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 785170EC491443C287205F4E /* ReviewView.swift */; };
+		8CE8D2D4B74E486E87DAC190 /* RecordView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9282573E2E94D1BA234B735 /* RecordView.swift */; };
+		B0B012102B764EA28FF276C9 /* HardwareShutter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47F9A9F190C34594AF2DBB55 /* HardwareShutter.swift */; };
+		9A7B4B2DD4DA4D69BE6C125B /* FeedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFA3CB9F536E436CB4319487 /* FeedStore.swift */; };
+		ACEFDCA53FA24123ABFEFEBE /* SourceLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 142B09128BE7463197A401CA /* SourceLibrary.swift */; };
+		9B9208BE81FF4179BA2B4DB2 /* ResultsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D282DA89A9DC40B7A6FC6B69 /* ResultsView.swift */; };
+		B934BDD4039546889D4CC921 /* SSOSSKit in Frameworks */ = {isa = PBXBuildFile; productRef = 677CAD08BFA9484AB49E9531 /* SSOSSKit */; };
+		BF38E808424343B698B4FDF7 /* AssignmentsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8568655F0ADD4651B89AB93B /* AssignmentsView.swift */; };
+		C0FDB9E2DE394A66A1F4B596 /* ProcessingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35219218D6B149AB93E956B5 /* ProcessingService.swift */; };
+		C4A68630D87144D1860E7F0C /* ObservationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37BA18C3A1704C38A195B564 /* ObservationStore.swift */; };
+		DB6E5D8508E74D5CABF4DF99 /* ReportStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 298477229A544D84A1F539BA /* ReportStore.swift */; };
+		C4D0FEE34ADD4847B803A0D4 /* CaptureService.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB5826C011AA429694F3ABAC /* CaptureService.swift */; };
+		F8C0A0BBAE49489E8064581B /* Recording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 563BB8EA6040479F986A3432 /* Recording.swift */; };
+		9C2573064E774AE1A89D572E /* DataSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDF52CCE7D724F64BB7DCF71 /* DataSource.swift */; };
+		FB3C84D547234B3FAED375E7 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 869DD288ACE24F1C88681187 /* RootView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		210FA4CF0A2644E1B4896123 /* RouteGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteGuide.swift; sourceTree = "<group>"; };
+		60DFF36924624937B3C10A8B /* MotionRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionRecorder.swift; sourceTree = "<group>"; };
+		AF547308AAF64358BF6A1C5C /* ExportBundleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportBundleView.swift; sourceTree = "<group>"; };
+		F16C1DFD6AEB475387CBF970 /* VideoStorageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoStorageView.swift; sourceTree = "<group>"; };
+		9421D1B868EE45739C955CDE /* MarkupEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkupEditorView.swift; sourceTree = "<group>"; };
+		0BC1387A23144C428BD28A5E /* PhotoBundleExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoBundleExporter.swift; sourceTree = "<group>"; };
+		B30A1513D44740D19C850AA2 /* TapMarkRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapMarkRecorder.swift; sourceTree = "<group>"; };
+		F7ABDE11C392420F894765DD /* PhotoPDFExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoPDFExporter.swift; sourceTree = "<group>"; };
+		9487F7F159F147DFB8F027E3 /* PhotoMapSnapshotter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoMapSnapshotter.swift; sourceTree = "<group>"; };
+		FD83D5D290B5461191DD9989 /* MarkupRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkupRenderer.swift; sourceTree = "<group>"; };
+		3BFA4AE7EFA8432EAF874ED1 /* MarkupStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkupStore.swift; sourceTree = "<group>"; };
+		2738942122E341AD889F25E5 /* ApproachesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApproachesView.swift; sourceTree = "<group>"; };
+		3361D84CB6A74754A6C1CAE7 /* FeedSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedSummary.swift; sourceTree = "<group>"; };
+		35219218D6B149AB93E956B5 /* ProcessingService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessingService.swift; sourceTree = "<group>"; };
+		37BA18C3A1704C38A195B564 /* ObservationStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObservationStore.swift; sourceTree = "<group>"; };
+		298477229A544D84A1F539BA /* ReportStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportStore.swift; sourceTree = "<group>"; };
+		43CF0487764C4999AED827A3 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A1DE00210000000000000021 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		4954B86BB7BA40968662E901 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		4E8B7AFC1BF2491DB17D720C /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
+		563BB8EA6040479F986A3432 /* Recording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recording.swift; sourceTree = "<group>"; };
+		DDF52CCE7D724F64BB7DCF71 /* DataSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataSource.swift; sourceTree = "<group>"; };
+		785170EC491443C287205F4E /* ReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewView.swift; sourceTree = "<group>"; };
+		8568655F0ADD4651B89AB93B /* AssignmentsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssignmentsView.swift; sourceTree = "<group>"; };
+		861DC12904CF486BB3A74CF5 /* SignalDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignalDetailView.swift; sourceTree = "<group>"; };
+		869DD288ACE24F1C88681187 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		8A4D957363CF41F9B9553BA8 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
+		A007C894C92646BA94334F9A /* RecordingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingStore.swift; sourceTree = "<group>"; };
+		6D331B675A344FAC954146D9 /* RecordingJournal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingJournal.swift; sourceTree = "<group>"; };
+		A1DE000A000000000000000A /* SignalWatchService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignalWatchService.swift; sourceTree = "<group>"; };
+		A1DE00080000000000000008 /* SignalLogStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignalLogStore.swift; sourceTree = "<group>"; };
+		A1DE00060000000000000006 /* SignalStateDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignalStateDetector.swift; sourceTree = "<group>"; };
+		A1DE00040000000000000004 /* CoverageService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverageService.swift; sourceTree = "<group>"; };
+		A88686D8659F45B28929A6E9 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
+		182D1608AE7749F2BCE25EC3 /* MapLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapLayer.swift; sourceTree = "<group>"; };
+		A9282573E2E94D1BA234B735 /* RecordView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordView.swift; sourceTree = "<group>"; };
+		47F9A9F190C34594AF2DBB55 /* HardwareShutter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardwareShutter.swift; sourceTree = "<group>"; };
+		B10384ED5F2648D9A37E0D41 /* StatusMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusMenu.swift; sourceTree = "<group>"; };
+		F0764B15C1B443378DAA36DB /* FeedFormatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedFormatsView.swift; sourceTree = "<group>"; };
+		1CFC7C2B8C894AEDBC38BCA5 /* AboutOpenRoadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutOpenRoadView.swift; sourceTree = "<group>"; };
+		E8ABF95A8B0242F190AA3388 /* ExportGeoJSONView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportGeoJSONView.swift; sourceTree = "<group>"; };
+		37F16177754048EAABD85D8D /* TagSchemeEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagSchemeEditorView.swift; sourceTree = "<group>"; };
+		B6BA185381C4440E93751F12 /* SSOSSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSOSSApp.swift; sourceTree = "<group>"; };
+		BF59512511914A62AFC5865F /* TrackRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackRecorder.swift; sourceTree = "<group>"; };
+		C7E4FCC6AA654491BD01ABEE /* RouteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteView.swift; sourceTree = "<group>"; };
+		42C0BAA3046145E9B91AF626 /* MapCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapCanvas.swift; sourceTree = "<group>"; };
+		209322756CC441DDB1FB0459 /* RecentRunsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentRunsView.swift; sourceTree = "<group>"; };
+		A1DE000C000000000000000C /* SignalLogsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignalLogsView.swift; sourceTree = "<group>"; };
+		A1DE00020000000000000002 /* DrivingEventsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrivingEventsView.swift; sourceTree = "<group>"; };
+		BF44507E55B740DCBF122EC3 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		537E71646F6148BB9B389A8A /* ApproachPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApproachPickerView.swift; sourceTree = "<group>"; };
+		C7ED664B933D4DE2B6EB3667 /* SSOSS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SSOSS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		CFA3CB9F536E436CB4319487 /* FeedStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedStore.swift; sourceTree = "<group>"; };
+		142B09128BE7463197A401CA /* SourceLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceLibrary.swift; sourceTree = "<group>"; };
+		D282DA89A9DC40B7A6FC6B69 /* ResultsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultsView.swift; sourceTree = "<group>"; };
+		DB5826C011AA429694F3ABAC /* CaptureService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureService.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		0ABA6F2EA83A42D7B676BC40 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B934BDD4039546889D4CC921 /* SSOSSKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		4EE2510CA38B471EAA553C61 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				A88686D8659F45B28929A6E9 /* AppSettings.swift */,
+				182D1608AE7749F2BCE25EC3 /* MapLayer.swift */,
+				3361D84CB6A74754A6C1CAE7 /* FeedSummary.swift */,
+				563BB8EA6040479F986A3432 /* Recording.swift */,
+				DDF52CCE7D724F64BB7DCF71 /* DataSource.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		5A3E6252EF9B43539EC0D09D /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				861DC12904CF486BB3A74CF5 /* SignalDetailView.swift */,
+				2738942122E341AD889F25E5 /* ApproachesView.swift */,
+				AF547308AAF64358BF6A1C5C /* ExportBundleView.swift */,
+				F16C1DFD6AEB475387CBF970 /* VideoStorageView.swift */,
+				9421D1B868EE45739C955CDE /* MarkupEditorView.swift */,
+				8568655F0ADD4651B89AB93B /* AssignmentsView.swift */,
+				8A4D957363CF41F9B9553BA8 /* LibraryView.swift */,
+				A9282573E2E94D1BA234B735 /* RecordView.swift */,
+				47F9A9F190C34594AF2DBB55 /* HardwareShutter.swift */,
+				D282DA89A9DC40B7A6FC6B69 /* ResultsView.swift */,
+				785170EC491443C287205F4E /* ReviewView.swift */,
+				869DD288ACE24F1C88681187 /* RootView.swift */,
+				C7E4FCC6AA654491BD01ABEE /* RouteView.swift */,
+				42C0BAA3046145E9B91AF626 /* MapCanvas.swift */,
+				209322756CC441DDB1FB0459 /* RecentRunsView.swift */,
+				A1DE000C000000000000000C /* SignalLogsView.swift */,
+				A1DE00020000000000000002 /* DrivingEventsView.swift */,
+				537E71646F6148BB9B389A8A /* ApproachPickerView.swift */,
+				4954B86BB7BA40968662E901 /* SettingsView.swift */,
+				B10384ED5F2648D9A37E0D41 /* StatusMenu.swift */,
+				F0764B15C1B443378DAA36DB /* FeedFormatsView.swift */,
+				1CFC7C2B8C894AEDBC38BCA5 /* AboutOpenRoadView.swift */,
+				E8ABF95A8B0242F190AA3388 /* ExportGeoJSONView.swift */,
+				37F16177754048EAABD85D8D /* TagSchemeEditorView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		5DA7787753D541CD9AED4FF5 /* SSOSS */ = {
+			isa = PBXGroup;
+			children = (
+				4E8B7AFC1BF2491DB17D720C /* AppState.swift */,
+				B6BA185381C4440E93751F12 /* SSOSSApp.swift */,
+				4EE2510CA38B471EAA553C61 /* Models */,
+				7C44F64E95F14A078AD8CA0D /* Services */,
+				5A3E6252EF9B43539EC0D09D /* Views */,
+				43CF0487764C4999AED827A3 /* Info.plist */,
+				A1DE00210000000000000021 /* PrivacyInfo.xcprivacy */,
+				BF44507E55B740DCBF122EC3 /* Assets.xcassets */,
+			);
+			path = SSOSS;
+			sourceTree = "<group>";
+		};
+		7C44F64E95F14A078AD8CA0D /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				DB5826C011AA429694F3ABAC /* CaptureService.swift */,
+				CFA3CB9F536E436CB4319487 /* FeedStore.swift */,
+				142B09128BE7463197A401CA /* SourceLibrary.swift */,
+				37BA18C3A1704C38A195B564 /* ObservationStore.swift */,
+				298477229A544D84A1F539BA /* ReportStore.swift */,
+				35219218D6B149AB93E956B5 /* ProcessingService.swift */,
+				A007C894C92646BA94334F9A /* RecordingStore.swift */,
+				0BC1387A23144C428BD28A5E /* PhotoBundleExporter.swift */,
+				B30A1513D44740D19C850AA2 /* TapMarkRecorder.swift */,
+				F7ABDE11C392420F894765DD /* PhotoPDFExporter.swift */,
+				9487F7F159F147DFB8F027E3 /* PhotoMapSnapshotter.swift */,
+				FD83D5D290B5461191DD9989 /* MarkupRenderer.swift */,
+				3BFA4AE7EFA8432EAF874ED1 /* MarkupStore.swift */,
+				6D331B675A344FAC954146D9 /* RecordingJournal.swift */,
+				A1DE000A000000000000000A /* SignalWatchService.swift */,
+				A1DE00080000000000000008 /* SignalLogStore.swift */,
+				A1DE00060000000000000006 /* SignalStateDetector.swift */,
+				A1DE00040000000000000004 /* CoverageService.swift */,
+				210FA4CF0A2644E1B4896123 /* RouteGuide.swift */,
+				60DFF36924624937B3C10A8B /* MotionRecorder.swift */,
+				BF59512511914A62AFC5865F /* TrackRecorder.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		BC5BFFE3F798431B8324CDC8 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				C7ED664B933D4DE2B6EB3667 /* SSOSS.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		C0871ADFEC31407199C00BC9 = {
+			isa = PBXGroup;
+			children = (
+				5DA7787753D541CD9AED4FF5 /* SSOSS */,
+				BC5BFFE3F798431B8324CDC8 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A5F8FCE81AB04E9096C33CBB /* SSOSS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0FA085E34D0F4A3BB8DE840B /* Build configuration list for PBXNativeTarget "SSOSS" */;
+			buildPhases = (
+				B0F5A45C463640B295EA2678 /* Sources */,
+				0ABA6F2EA83A42D7B676BC40 /* Frameworks */,
+				C3167EEB8FAB44379E353592 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SSOSS;
+			packageProductDependencies = (
+				677CAD08BFA9484AB49E9531 /* SSOSSKit */,
+			);
+			productName = SSOSS;
+			productReference = C7ED664B933D4DE2B6EB3667 /* SSOSS.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F65E72BF92F04AE1A77EE527 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1640;
+				LastUpgradeCheck = 1640;
+				TargetAttributes = {
+					A5F8FCE81AB04E9096C33CBB = {
+						CreatedOnToolsVersion = 16.4;
+					};
+				};
+			};
+			buildConfigurationList = 8E8C0E510CE54CD2B6F4E9A6 /* Build configuration list for PBXProject "SSOSS" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = C0871ADFEC31407199C00BC9;
+			packageReferences = (
+				C73B587F12574A7384C3F239 /* XCLocalSwiftPackageReference "SSOSSKit" */,
+			);
+			productRefGroup = BC5BFFE3F798431B8324CDC8 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A5F8FCE81AB04E9096C33CBB /* SSOSS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		C3167EEB8FAB44379E353592 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C2F6FD89B8324B5CBB18FE2F /* Assets.xcassets in Resources */,
+				A1DE00200000000000000020 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		B0F5A45C463640B295EA2678 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				589D24A7E2354122B5619E9B /* AppState.swift in Sources */,
+				47E8918C2924412EBE41B871 /* AppSettings.swift in Sources */,
+				48A6799D1A184A4EB4967433 /* MapLayer.swift in Sources */,
+				1B65B60114E34E938A1EC7D4 /* FeedSummary.swift in Sources */,
+				F8C0A0BBAE49489E8064581B /* Recording.swift in Sources */,
+				9C2573064E774AE1A89D572E /* DataSource.swift in Sources */,
+				420F2253CDE34CACB81E0196 /* SSOSSApp.swift in Sources */,
+				C4D0FEE34ADD4847B803A0D4 /* CaptureService.swift in Sources */,
+				9A7B4B2DD4DA4D69BE6C125B /* FeedStore.swift in Sources */,
+				ACEFDCA53FA24123ABFEFEBE /* SourceLibrary.swift in Sources */,
+				C4A68630D87144D1860E7F0C /* ObservationStore.swift in Sources */,
+				DB6E5D8508E74D5CABF4DF99 /* ReportStore.swift in Sources */,
+				C0FDB9E2DE394A66A1F4B596 /* ProcessingService.swift in Sources */,
+				1584ADCFA21B42C082057E05 /* RecordingStore.swift in Sources */,
+				F8D31E50197F46E0882FFA0B /* RecordingJournal.swift in Sources */,
+				A1DE00090000000000000009 /* SignalWatchService.swift in Sources */,
+				A1DE00070000000000000007 /* SignalLogStore.swift in Sources */,
+				A1DE00050000000000000005 /* SignalStateDetector.swift in Sources */,
+				A1DE00030000000000000003 /* CoverageService.swift in Sources */,
+				2BB546563EEA4C5787C6B540 /* RouteGuide.swift in Sources */,
+				05CA36C6DDED48C49F6278D7 /* MotionRecorder.swift in Sources */,
+				5A15BD2D26C4431B85547461 /* TrackRecorder.swift in Sources */,
+				6E92282D411A49C8AC2EC416 /* SignalDetailView.swift in Sources */,
+				399CC4D3F2EB4FD29AA45D76 /* ApproachesView.swift in Sources */,
+				211CD518758A493FA715BF16 /* ExportBundleView.swift in Sources */,
+				E583A31149D54033B550ACD1 /* VideoStorageView.swift in Sources */,
+				00AE0B84843C4B79A2310252 /* MarkupEditorView.swift in Sources */,
+				C14D5E09C2954E7B9FC31E9C /* PhotoBundleExporter.swift in Sources */,
+				216FDE154F1444E5BDAEA4C7 /* TapMarkRecorder.swift in Sources */,
+				33B76D5DC6E5417AB73D0221 /* PhotoPDFExporter.swift in Sources */,
+				046B3E7DB9DC4FB58702C161 /* PhotoMapSnapshotter.swift in Sources */,
+				1B3C7254A3BE470DBA36D954 /* MarkupRenderer.swift in Sources */,
+				F62AADA6ADAB4B1FAB2EDE18 /* MarkupStore.swift in Sources */,
+				BF38E808424343B698B4FDF7 /* AssignmentsView.swift in Sources */,
+				637525A6C80A483597A28508 /* LibraryView.swift in Sources */,
+				8CE8D2D4B74E486E87DAC190 /* RecordView.swift in Sources */,
+				B0B012102B764EA28FF276C9 /* HardwareShutter.swift in Sources */,
+				9B9208BE81FF4179BA2B4DB2 /* ResultsView.swift in Sources */,
+				828493FBCA4541C087E8CC27 /* ReviewView.swift in Sources */,
+				FB3C84D547234B3FAED375E7 /* RootView.swift in Sources */,
+				0F404EE8F8FA476FB2C64544 /* RouteView.swift in Sources */,
+				430BA1A50A7A448EAD1CA82F /* MapCanvas.swift in Sources */,
+				FF9CE43EF0B8460AB67AEC58 /* RecentRunsView.swift in Sources */,
+				A1DE000B000000000000000B /* SignalLogsView.swift in Sources */,
+				A1DE00010000000000000001 /* DrivingEventsView.swift in Sources */,
+				A606C22E2A6348DA9CE4F7D3 /* ApproachPickerView.swift in Sources */,
+				77B14F9E08954F8C9EDF65A1 /* SettingsView.swift in Sources */,
+				5E584A738E6F44EE9C29253A /* StatusMenu.swift in Sources */,
+				5B76035881D24C46B6D29D01 /* FeedFormatsView.swift in Sources */,
+				3139CBA9603A46ED81C283B8 /* AboutOpenRoadView.swift in Sources */,
+				49E504818D2B4633B83DCBA4 /* ExportGeoJSONView.swift in Sources */,
+				BD4E8A8D86134CD680D230FD /* TagSchemeEditorView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		0AD87578788E48FB917A80A7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "";
+				DEVELOPMENT_TEAM = PG88TF7WZ4;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = SSOSS/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = OpenRoad;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.redmond.ssoss;
+				PRODUCT_NAME = OpenRoad;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		3D344B946E184474BEF26F7E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		790F34BE7EBA43868BA27E25 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		EC8A5214B3874C64A7F092BC /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "";
+				DEVELOPMENT_TEAM = PG88TF7WZ4;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = SSOSS/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = OpenRoad;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.redmond.ssoss;
+				PRODUCT_NAME = OpenRoad;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		0FA085E34D0F4A3BB8DE840B /* Build configuration list for PBXNativeTarget "SSOSS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0AD87578788E48FB917A80A7 /* Debug */,
+				EC8A5214B3874C64A7F092BC /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		8E8C0E510CE54CD2B6F4E9A6 /* Build configuration list for PBXProject "SSOSS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3D344B946E184474BEF26F7E /* Debug */,
+				790F34BE7EBA43868BA27E25 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		C73B587F12574A7384C3F239 /* XCLocalSwiftPackageReference "SSOSSKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = SSOSSKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		677CAD08BFA9484AB49E9531 /* SSOSSKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SSOSSKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = F65E72BF92F04AE1A77EE527 /* Project object */;
+}

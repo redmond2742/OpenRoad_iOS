@@ -1,0 +1,58 @@
+[
+  {
+    "object_id": 23,
+    "object_type": "intersection",
+    "timestamp": 1786460409.1629539,
+    "sight_distance_ft": 325,
+    "description": "23.0-California Blvd-Lacassie Ave-325-1786460409.163",
+    "leg": 0,
+    "leg_name": "NB",
+    "street_names": [
+      "California Blvd",
+      "Lacassie Ave"
+    ],
+    "error_ft": null
+  },
+  {
+    "object_id": 2,
+    "object_type": "intersection",
+    "timestamp": 1786460419.2910414,
+    "sight_distance_ft": 325,
+    "description": "2.0-California Blvd-Ygnacio Valley Road-325-1786460419.291",
+    "leg": 0,
+    "leg_name": "NB",
+    "street_names": [
+      "California Blvd",
+      "Ygnacio Valley Road"
+    ],
+    "error_ft": null
+  },
+  {
+    "object_id": 100,
+    "object_type": "intersection",
+    "timestamp": 1786460429.7303605,
+    "sight_distance_ft": 325,
+    "description": "100.0-California Blvd-Bart X-Walk-325-1786460429.73",
+    "leg": 0,
+    "leg_name": "NB",
+    "street_names": [
+      "California Blvd",
+      "Bart X-Walk"
+    ],
+    "error_ft": null
+  },
+  {
+    "object_id": 22,
+    "object_type": "intersection",
+    "timestamp": 1786460438.9117599,
+    "sight_distance_ft": 325,
+    "description": "22.0-California Blvd-Pringle Ave-325-1786460438.912",
+    "leg": 0,
+    "leg_name": "NB",
+    "street_names": [
+      "California Blvd",
+      "Pringle Ave"
+    ],
+    "error_ft": null
+  }
+]

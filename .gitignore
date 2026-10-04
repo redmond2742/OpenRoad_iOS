@@ -1,0 +1,131 @@
+# Build output.
+#
+# DerivedData is here rather than in ~/Library because the build scripts pass
+# -derivedDataPath, and .build is SwiftPM's equivalent for SSOSSKit. Together
+# they are a few hundred megabytes of machine-specific, fully regenerable
+# artefacts — an order of magnitude more than the entire source tree.
+DerivedData/
+.build/
+build/
+*.xcarchive
+*.ipa
+*.dSYM
+*.dSYM.zip
+
+# Per-user Xcode state: window positions, breakpoints, which file was open.
+#
+# Note this is xcuserdata, NOT xcshareddata. The shared scheme at
+# SSOSS.xcodeproj/xcshareddata/xcschemes/SSOSS.xcscheme must stay tracked —
+# without it a fresh checkout has no scheme at all and `xcodebuild -scheme
+# SSOSS` fails, which is exactly the problem that scheme was added to fix.
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+
+# Finder leaves these everywhere.
+.DS_Store
+
+# Credentials and signing material, none of which belongs in a repository.
+#
+# DEVELOPMENT_TEAM in project.pbxproj is deliberately NOT here: a Team ID is a
+# public identifier, not a secret, and it cannot be ignored anyway without
+# ignoring the whole project file. A contributor overrides it locally.
+*.p12
+*.p8
+*.cer
+*.certSigningRequest
+*.mobileprovision
+*.provisionprofile
+*.keychain
+.env
+.env.*
+secrets.xcconfig
+*.secrets.xcconfig
+.netrc
+
+# Survey data dropped into the working copy to try something out: an agency's
+# GTSS or GTFS feed, a drive pulled off a phone, a CSV of assets.
+#
+# None of it is source. A feed belongs to the agency that publishes it and is
+# re-downloadable; a single 4K drive is larger than this entire repository and
+# git would keep every version of it forever.
+*.zip
+*.mov
+*.mp4
+*.m4v
+*.gpx
+*.csv
+
+# Loose GTSS and GTFS tables, for a feed unpacked in place rather than left
+# zipped. Named individually instead of *.txt, which would swallow any ordinary
+# text file somebody adds later.
+signals.txt
+approaches.txt
+phases.txt
+basic_timings.txt
+agency.txt
+stops.txt
+routes.txt
+trips.txt
+stop_times.txt
+calendar.txt
+calendar_dates.txt
+shapes.txt
+
+# A drive copied off a phone, or a whole app container pulled out of the
+# simulator for debugging.
+#
+# This is the most sensitive material the project touches and the easiest to
+# commit by accident. A survey drive is a timestamped, photographed record of
+# exactly where somebody drove — the GPX and the frames together reconstruct
+# the route, and for a drive that starts at home that is a home address. These
+# are the names the app itself writes, so a dropped-in container matches them
+# without anyone having to rename a thing.
+Recordings/
+SignalLogs/
+recording.json
+sightings.json
+pavement.json
+events.json
+coverage.json
+observations.json
+assignments.json
+dismissed-photos.json
+markup.json
+reports.json
+source.json
+stations.json
+stops.json
+
+# Extracted frames, exported reports and map exports. No .jpg, .heic, .pdf or
+# .geojson is source in this repository, so these are safe to take wholesale.
+#
+# .png is NOT in this list on purpose: the app icon is one, and a README
+# screenshot is the obvious next one. Screenshots can carry a location, so
+# look before adding one.
+*.jpg
+*.jpeg
+*.heic
+*.pdf
+*.geojson
+
+# Crash reports: a device log carries the device name and the running state.
+*.ips
+*.crash
+
+# Two places where those same extensions ARE source and must survive the rules
+# above. The test fixtures are the inputs to the whole SSOSSKit suite — five
+# zips, four json, two gpx — and without them a fresh checkout cannot run its
+# own tests. Contents.json is how an asset catalog describes itself, so losing
+# it breaks the build outright.
+#
+# Check these two lines still hold before adding any rule above:
+#   git check-ignore -v SSOSSKit/Tests/SSOSSKitTests/Fixtures/walnut-creek.zip
+#   git check-ignore -v SSOSS/Assets.xcassets/Contents.json
+# Both should report nothing.
+!SSOSSKit/Tests/SSOSSKitTests/Fixtures/**
+!SSOSS/Assets.xcassets/**
+
+# A place to put scratch data so none of the above has to be thought about.
+_local/

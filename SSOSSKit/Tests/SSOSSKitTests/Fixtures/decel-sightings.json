@@ -1,0 +1,30 @@
+[
+  {
+    "object_id": 23,
+    "object_type": "intersection",
+    "timestamp": 1786460415.2728868,
+    "sight_distance_ft": 325,
+    "description": "23.0-California Blvd-Lacassie Ave-325-1786460415.273",
+    "leg": 0,
+    "leg_name": "NB",
+    "street_names": [
+      "California Blvd",
+      "Lacassie Ave"
+    ],
+    "error_ft": null
+  },
+  {
+    "object_id": 2,
+    "object_type": "intersection",
+    "timestamp": 1786460427.1459181,
+    "sight_distance_ft": 325,
+    "description": "2.0-California Blvd-Ygnacio Valley Road-325-1786460427.146",
+    "leg": 0,
+    "leg_name": "NB",
+    "street_names": [
+      "California Blvd",
+      "Ygnacio Valley Road"
+    ],
+    "error_ft": null
+  }
+]
