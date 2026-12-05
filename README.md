@@ -52,7 +52,8 @@ photographs leave only when you export them yourself.
 
 ## Building
 
-Requires Xcode 16 or later and an iPhone running iOS 16.0 or later. The app
+Requires Xcode 26 or later (App Store Connect only accepts builds made with
+the iOS 26 SDK) and an iPhone running iOS 16.0 or later. The app
 needs the rear camera and a GPS fix, so the simulator can show the interface
 but cannot record a drive.
 

@@ -154,5 +154,116 @@ paragraph once the demo material is decided:
   with every upload.
 - **A device pass after the Xcode 26 upgrade**, especially the Record screen
   in landscape, which has never been exercised on a real phone.
-- **Screenshots and the App Store Connect listing** — required even for an
+- **Screenshots and the App Store Connect listing** (draft copy below) — required even for an
   external TestFlight build's beta review.
+
+## Uploading from Xcode
+
+Bump `CURRENT_PROJECT_VERSION` before every upload after the first.
+
+For a single developer with a Mac this is the simplest route; no API keys or CI.
+
+1. Open `SSOSS.xcodeproj` in Xcode 26. Select the **OpenRoad** target >
+   Signing & Capabilities and confirm the team.
+2. Choose **Any iOS Device (arm64)** as the run destination.
+3. **Product > Archive.**
+4. In the Organizer, select the archive > **Distribute App > App Store
+   Connect > Upload**. Keep the defaults (upload symbols, manage version and
+   build number off).
+5. The build appears in App Store Connect > TestFlight after processing
+   (usually 10 to 30 minutes). Internal testers can install it right away;
+   external testers need a short Beta App Review first.
+
+Later, Xcode Cloud (included with the developer membership) can archive and
+upload to TestFlight on every push to a branch, with no extra files in this
+repo.
+
+## App Store Connect setup
+
+- **App record:** My Apps > + > New App. Platform iOS, bundle ID
+  `com.redmond.ssoss`, SKU e.g. `openroad-ios`.
+- **Category:** Productivity (primary), Navigation (secondary).
+- **Privacy Policy URL:** https://github.com/redmond2742/OpenRoad_iOS/blob/main/PRIVACY.md
+  once this is merged, or the same text on gtss.dev.
+- **Support URL:** https://github.com/redmond2742/OpenRoad_iOS/issues or a
+  page on gtss.dev.
+- **Price:** Free.
+- **Age rating:** answer None to every content question; result 4+.
+- **Screenshots:** iPhone 6.9" (1320 x 2868) or 6.5" (1284 x 2778), at least
+  one, up to ten. Take them on a phone with a real drive loaded; check none
+  shows a home address or a recognisable private location.
+
+## Listing copy (draft)
+
+**Name** (30 max): `OpenRoad: Road Survey`
+If "OpenRoad" alone is free when creating the record, it can be used instead.
+
+**Subtitle** (30 max): `Signal, sign & pavement survey`
+
+**Promotional text** (170 max):
+Turn any drive into a survey. Mount your iPhone, drive the route, and OpenRoad
+pulls out a photo of every signal, sign and stop from the distance that matters.
+
+**Description:**
+
+OpenRoad turns an ordinary drive into a traffic signal, sign and pavement
+survey.
+
+Mount your iPhone on the windscreen and drive. OpenRoad records video, GPS and
+the accelerometer together. Afterwards it reads the footage against the open
+data your agency already publishes and cuts out exactly the frames that
+matter, so fieldwork becomes one drive instead of a stop-and-photograph round.
+
+WHAT IT FINDS
+• Signal sight distance: a photo of each signal from the distance a driver at
+  the posted speed needs to see it, using the CA-MUTCD table.
+• Rough pavement: the accelerometer flags stretches that shake the car and
+  pulls a frame from just before each one.
+• Roadside assets: signs, markings or anything on a CSV you supply,
+  photographed from the direction you choose.
+• Transit stops: every stop in a GTFS feed, from the side a rider approaches.
+  GBFS does the same for docked bike share.
+• Anything else: press the volume button or tap the screen while driving to
+  mark a spot, and use that log as the input for the next pass.
+
+OPEN DATA IN, OPEN DATA OUT
+Load a GTSS signal feed, a GTFS transit feed or a CSV of assets. Tag results
+in your own vocabulary and export a photo bundle, a PDF report or GeoJSON for
+your GIS.
+
+PRIVATE BY DESIGN
+Everything stays on your phone. No account, no server, no analytics, no ads.
+Video, tracks and photos leave only when you export them.
+
+THE FOOTAGE STAYS CLEAN
+Labels are drawn on the extracted photos, never on the video, so the original
+recording remains the evidence. Delete the video to free space and the dated
+findings stay.
+
+OpenRoad is a survey tool. Mount the phone before you drive, set it up while
+parked, and keep your attention on the road. Its signal colour reading is a
+measurement instrument for later review, off by default, and is not a driving
+aid.
+
+Background location: if you allow it, OpenRoad keeps recording the GPS track
+when the screen is off during a drive. This uses more battery.
+
+**Keywords** (100 characters max, comma separated, no space after commas):
+`traffic,signal,sight distance,GTFS,GTSS,pavement,survey,dashcam,GIS,engineering,MUTCD,transit,road`
+
+## App Privacy answers
+
+In App Store Connect > App Privacy, answer **"No, we do not collect data from
+this app."** This gives the "Data Not Collected" label. It is accurate
+because:
+
+- Apple defines "collect" as transmitting data off the device in a way the
+  developer or its partners can access. OpenRoad has no backend, analytics or
+  third-party SDKs.
+- Location, video and motion are processed and stored only on the device.
+- Exports are initiated by the user and go where they choose, which is not
+  collection.
+- Feed downloads go to a server the user typed in, not one the developer runs.
+
+If a crash reporter, analytics or any server is added later, these answers
+must change before that build ships.
