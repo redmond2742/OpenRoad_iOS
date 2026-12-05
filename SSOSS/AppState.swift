@@ -67,6 +67,7 @@ final class AppState: ObservableObject {
     let markup: MarkupStore
     let taps: TapMarkRecorder
     let reports: ReportStore
+    let corridors: CorridorStore
 
     /// Nested ObservableObjects do not republish through their parent on their
     /// own, so a view watching `AppState` would never see a service change —
@@ -94,6 +95,7 @@ final class AppState: ObservableObject {
         self.markup = MarkupStore()
         self.taps = TapMarkRecorder()
         self.reports = ReportStore()
+        self.corridors = CorridorStore()
 
         // Coverage reads what processing writes, so it is recomputed when a
         // drive's pass is over rather than when one is asked for.
@@ -119,6 +121,7 @@ final class AppState: ObservableObject {
             markup.objectWillChange.eraseToAnyPublisher(),
             taps.objectWillChange.eraseToAnyPublisher(),
             reports.objectWillChange.eraseToAnyPublisher(),
+            corridors.objectWillChange.eraseToAnyPublisher(),
         ] {
             child
                 .sink { [weak self] _ in self?.objectWillChange.send() }
@@ -151,6 +154,14 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Whether a drive is being recorded right now.
+    ///
+    /// The track rather than the camera, because a drive need not be filming:
+    /// GPS-only drives record a track and nothing else, and a filmed drive
+    /// whose camera has stumbled is still a drive. `TrackRecorder` is started
+    /// and stopped by every drive, which makes it the one honest answer.
+    var isDriving: Bool { track.isRecording }
+
     /// Process a recording against the loaded feed, using current settings.
     func process(_ recording: Recording) {
         // A re-run replaces the photos on disk, so a decision to stop being
@@ -176,12 +187,19 @@ final class AppState: ObservableObject {
     /// corrected or a transit feed added months later can all be applied to
     /// drives already on the phone, without driving them again.
     func processAll() {
-        for recording in store.recordings {
+        for recording in store.recordings
+        where store.hasVideo(for: recording.id) && store.hasTrack(for: recording.id) {
             history.clearDismissals(for: recording.id)
             markup.clearAll(for: recording.id)
         }
         processing.processAll(
-            store.recordings,
+            // Only what can actually be re-processed. A drive missing either
+            // half — footage freed or never filmed, or a track never kept —
+            // would otherwise have its photos cleared in preparation for a
+            // pass that then fails for want of them.
+            store.recordings.filter {
+                store.hasVideo(for: $0.id) && store.hasTrack(for: $0.id)
+            },
             intersections: sources.intersections,
             feedName: sources.displayName,
             settings: settings
@@ -227,7 +245,12 @@ final class AppState: ObservableObject {
     func recordingFinished(_ recording: Recording) {
         // `process` works coverage out for itself, so the manual path is the
         // only one that has to.
-        if settings.processingMode == .automatic, sources.hasAnySource {
+        // Every pass cuts frames out of the movie, so a GPS-only drive has
+        // nothing for it to do. Without this the automatic run would mark the
+        // drive Failed the moment it stopped, for having done exactly what it
+        // was asked to.
+        if settings.processingMode == .automatic, sources.hasAnySource,
+           store.hasVideo(for: recording.id), store.hasTrack(for: recording.id) {
             process(recording)
             return
         }

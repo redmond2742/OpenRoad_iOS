@@ -150,9 +150,15 @@ struct VideoStorageView: View {
             }
     }
 
+    /// Drives whose footage has been freed.
+    ///
+    /// A GPS-only drive is deliberately not one of them: it has no video for
+    /// the same reason a bicycle has no fuel gauge, and listing it under
+    /// "Already freed" would claim space had been reclaimed from a drive that
+    /// never took any.
     private var withoutVideo: [Recording] {
         app.store.recordings
-            .filter { !app.store.hasVideo(for: $0.id) }
+            .filter { $0.recordedVideo && !app.store.hasVideo(for: $0.id) }
             .sorted { $0.startedAt > $1.startedAt }
     }
 

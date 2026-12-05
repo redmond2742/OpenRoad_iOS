@@ -18,11 +18,12 @@ struct RootView: View {
         UITabBar.appearance().unselectedItemTintColor = .label
     }
 
-    /// Three working tabs and Settings: drive it, look at what came back, see
-    /// it on a map. Recordings live under Process, and Assignments under Map,
-    /// because they are ways into those questions rather than separate ones.
+    /// Four working tabs and Settings: drive it, look at what came back, see
+    /// it on a map, check it against the signal timing. Recordings live under
+    /// Process, and Assignments under Map, because they are ways into those
+    /// questions rather than separate ones.
     enum Tab: Hashable {
-        case record, process, map, settings
+        case record, process, map, timing, settings
     }
 
     var body: some View {
@@ -32,7 +33,7 @@ struct RootView: View {
                 // Gone for the duration of the drive. Every one of these leads
                 // away from the recording, and the one moment they are worth
                 // nothing is the one moment a mis-tap costs the most.
-                .toolbar(app.capture.isRecording ? .hidden : .visible, for: .tabBar)
+                .toolbar(app.isDriving ? .hidden : .visible, for: .tabBar)
                 .tag(Tab.record)
 
             ResultsView()
@@ -46,12 +47,19 @@ struct RootView: View {
                 // a windscreen reads as something wrong with the recording. It
                 // comes back the moment the drive stops — a zero badge draws
                 // nothing at all.
-                .badge(app.capture.isRecording ? 0 : app.pendingCounts.total)
+                .badge(app.isDriving ? 0 : app.pendingCounts.total)
                 .tag(Tab.process)
 
             ApproachesView()
                 .tabItem { Label("Map", systemImage: "map") }
                 .tag(Tab.map)
+
+            CorridorListView()
+                // Not hidden while recording, unlike Record's own bar: a
+                // diagram drawn against the timing is precisely the thing
+                // worth glancing at mid-drive.
+                .tabItem { Label("Timing", systemImage: "chart.xyaxis.line") }
+                .tag(Tab.timing)
 
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape") }

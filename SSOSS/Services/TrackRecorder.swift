@@ -16,8 +16,33 @@ import SSOSSKit
 final class TrackRecorder: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     @Published private(set) var isRecording = false
+
+    /// Whether the drive in progress is keeping its track.
+    ///
+    /// Separate from `isRecording`, because location updates do a second job
+    /// that has nothing to do with the GPX: starting them is what asks for
+    /// Always authorization and arms background updates, and that is the only
+    /// thing keeping the app alive once the screen locks. A drive recording
+    /// video and no track still needs to survive a locked screen, so the
+    /// recorder runs either way and this decides whether the fixes are kept.
+    @Published private(set) var isKeepingTrack = true
     @Published private(set) var authorization: CLAuthorizationStatus = .notDetermined
     @Published private(set) var points: [TrackPoint] = []
+
+    /// The last few minutes of fixes, kept whether or not a drive is being
+    /// recorded.
+    ///
+    /// `points` is the track that gets written to a file, so it deliberately
+    /// starts when Record does. The live time space diagram needs something
+    /// else: you want to see whether you are riding the band on the approach
+    /// to a corridor, which is before anyone has pressed anything. Bounded by
+    /// time, so an app left open on a desk cannot grow without limit.
+    @Published private(set) var recentPoints: [TrackPoint] = []
+
+    /// Twenty minutes, which is longer than the widest span the diagram will
+    /// show and short enough to stay trivial — at roughly 1 Hz that is about
+    /// 1,200 points.
+    private static let recentWindowSeconds: TimeInterval = 1200
 
     /// Live readouts for the Record screen.
     @Published private(set) var currentSpeedMph: Double?
@@ -90,11 +115,12 @@ final class TrackRecorder: NSObject, ObservableObject, CLLocationManagerDelegate
     /// its track. Nil outside a recording.
     var journal: RecordingJournal?
 
-    func startRecording() {
+    func startRecording(keepingTrack: Bool = true) {
         points.removeAll()
         distanceFeet = 0
         lastPoint = nil
         isRecording = true
+        isKeepingTrack = keepingTrack
 
         // Ask to be upgraded to Always, once, at the moment it is obviously
         // about to matter — iOS only offers the choice while location is
@@ -119,6 +145,7 @@ final class TrackRecorder: NSObject, ObservableObject, CLLocationManagerDelegate
     @discardableResult
     func stopRecording() -> [TrackPoint] {
         isRecording = false
+        isKeepingTrack = true
         manager.allowsBackgroundLocationUpdates = false
         return points
     }
@@ -201,12 +228,29 @@ final class TrackRecorder: NSObject, ObservableObject, CLLocationManagerDelegate
 
         updateCourse(to: point, reported: location.course)
 
+        let fix = TrackPoint(
+            index: recentPoints.count,
+            timestamp: location.timestamp.timeIntervalSince1970,
+            point: point,
+            speedMps: max(location.speed, 0)
+        )
+        recentPoints.append(fix)
+        let cutoff = fix.timestamp - Self.recentWindowSeconds
+        if let first = recentPoints.first, first.timestamp < cutoff {
+            recentPoints.removeAll { $0.timestamp < cutoff }
+        }
+
         guard isRecording else { return }
 
+        // Distance is counted whatever is being kept: it is a readout about
+        // the drive, not about the file, and a video-only drive still wants
+        // to know how far it has got.
         if let last = lastPoint {
             distanceFeet += last.distanceFeet(to: point)
         }
         lastPoint = point
+
+        guard isKeepingTrack else { return }
 
         let trackPoint = TrackPoint(
             index: points.count,

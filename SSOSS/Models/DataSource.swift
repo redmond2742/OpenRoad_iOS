@@ -16,6 +16,11 @@ struct DataSource: Identifiable, Codable, Equatable {
 
     enum Kind: String, Codable {
         case gtss
+        /// Coordination with no inventory: cycles, offsets, splits and a
+        /// time-of-day table, extracted from controller timing sheets. It
+        /// photographs nothing — it joins by signal id to whatever feed is
+        /// loaded beside it.
+        case gtssTiming
         case gtfs
         case gbfs
         case csvTargets
@@ -23,6 +28,7 @@ struct DataSource: Identifiable, Codable, Equatable {
         var title: String {
             switch self {
             case .gtss: "GTSS feed"
+            case .gtssTiming: "Signal timing"
             case .gtfs: "Transit feed"
             case .gbfs: "Bike share feed"
             case .csvTargets: "Asset list"
@@ -32,6 +38,7 @@ struct DataSource: Identifiable, Codable, Equatable {
         var symbolName: String {
             switch self {
             case .gtss: "point.topleft.down.to.point.bottomright.curvepath"
+            case .gtssTiming: "clock.arrow.circlepath"
             case .gtfs: "bus"
             case .gbfs: "bicycle"
             case .csvTargets: "mappin.and.ellipse"
@@ -40,7 +47,7 @@ struct DataSource: Identifiable, Codable, Equatable {
 
         var fileName: String {
             switch self {
-            case .gtss, .gtfs: "source.zip"
+            case .gtss, .gtssTiming, .gtfs: "source.zip"
             // JSON straight from the operator, not an archive.
             case .gbfs: "stations.json"
             case .csvTargets: "targets.csv"
@@ -48,7 +55,15 @@ struct DataSource: Identifiable, Codable, Equatable {
         }
 
         /// Whether this kind produces roadside assets rather than signals.
-        var producesAssets: Bool { self != .gtss }
+        ///
+        /// Timing produces neither, so the question does not arise — but it
+        /// must not answer true, which would file it with the asset lists.
+        var producesAssets: Bool {
+            switch self {
+            case .gtss, .gtssTiming: false
+            case .gtfs, .gbfs, .csvTargets: true
+            }
+        }
     }
 
     var id: UUID
@@ -86,6 +101,10 @@ struct DataSource: Identifiable, Codable, Equatable {
     /// per source and can be changed without re-importing.
     var captureDistanceFeet: Double?
 
+    /// How many timing patterns a coordination source carries. Zero for every
+    /// other kind, which carry none.
+    var patternCount: Int = 0
+
     static let captureDistanceChoices: [Double] = [50, 75, 100]
 
     /// Ids are spaced far enough apart that no real agency inventory reaches
@@ -96,7 +115,15 @@ struct DataSource: Identifiable, Codable, Equatable {
         idBlock * Self.idBlockSize + local
     }
 
-    var isUsable: Bool { errors.isEmpty && intersectionCount > 0 }
+    /// Whether this source contributes anything.
+    ///
+    /// Counted in intersections for every kind that produces them, and in
+    /// patterns for the one that does not: timing photographs nothing and
+    /// would otherwise read as broken for doing its job.
+    var isUsable: Bool {
+        guard errors.isEmpty else { return false }
+        return kind == .gtssTiming ? patternCount > 0 : intersectionCount > 0
+    }
 
     init(
         id: UUID,
@@ -112,7 +139,8 @@ struct DataSource: Identifiable, Codable, Equatable {
         intersectionCount: Int = 0,
         warnings: [String] = [],
         errors: [String] = [],
-        captureDistanceFeet: Double? = nil
+        captureDistanceFeet: Double? = nil,
+        patternCount: Int = 0
     ) {
         self.id = id
         self.kind = kind
@@ -128,6 +156,7 @@ struct DataSource: Identifiable, Codable, Equatable {
         self.warnings = warnings
         self.errors = errors
         self.captureDistanceFeet = captureDistanceFeet
+        self.patternCount = patternCount
     }
 
     /// Hand-written so a `source.json` from an earlier build still decodes —
@@ -150,6 +179,7 @@ struct DataSource: Identifiable, Codable, Equatable {
         errors = try container.decodeIfPresent([String].self, forKey: .errors) ?? []
         captureDistanceFeet = try container
             .decodeIfPresent(Double.self, forKey: .captureDistanceFeet)
+        patternCount = try container.decodeIfPresent(Int.self, forKey: .patternCount) ?? 0
     }
 
     var headline: String {
@@ -168,6 +198,9 @@ struct DataSource: Identifiable, Codable, Equatable {
                     + "\(Int(captureDistanceFeet ?? GTFSReader.defaultCaptureDistanceFeet)) ft"
                 : "\(intersectionCount) stops · "
                     + "\(Int(captureDistanceFeet ?? GTFSReader.defaultCaptureDistanceFeet)) ft"
+        case .gtssTiming:
+            "\(patternCount) pattern\(patternCount == 1 ? "" : "s") · "
+                + "\(signalCount) signal\(signalCount == 1 ? "" : "s")"
         case .csvTargets:
             "\(intersectionCount) asset\(intersectionCount == 1 ? "" : "s")"
         }

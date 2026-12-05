@@ -406,10 +406,21 @@ final class RecordingStore: ObservableObject {
 
     func save(_ recording: Recording, track: [TrackPoint]) throws {
         _ = try prepareDirectory(for: recording.id)
-        let gpx = GPXTrack.write(
-            track, name: "OpenRoad \(recording.startedAt.formatted(date: .abbreviated, time: .shortened))"
-        )
-        try gpx.write(to: trackURL(for: recording.id), atomically: true, encoding: .utf8)
+
+        // No file at all rather than an empty one. An empty `track.gpx` is a
+        // claim that a track was taken and holds nothing, which is what a
+        // drive whose GPS failed looks like; a drive that was never keeping
+        // one should leave nothing to misread.
+        if track.isEmpty {
+            try? fileManager.removeItem(at: trackURL(for: recording.id))
+        } else {
+            let gpx = GPXTrack.write(
+                track,
+                name: "OpenRoad \(recording.startedAt.formatted(date: .abbreviated, time: .shortened))"
+            )
+            try gpx.write(to: trackURL(for: recording.id), atomically: true, encoding: .utf8)
+        }
+
         try saveMetadata(recording)
         reload()
     }
@@ -559,6 +570,16 @@ final class RecordingStore: ObservableObject {
     /// fact, and a flag that could disagree with it is a bug waiting to happen.
     func hasVideo(for id: UUID) -> Bool {
         fileManager.fileExists(atPath: videoURL(for: id).path)
+    }
+
+    /// Whether this drive has a GPS track on disk.
+    ///
+    /// Asked of the filesystem for the same reason `hasVideo` is: the file
+    /// being there is the fact. Everything a pass produces is placed by the
+    /// track, so this is the harder of the two prerequisites — footage
+    /// without it cannot be turned into anything.
+    func hasTrack(for id: UUID) -> Bool {
+        fileManager.fileExists(atPath: trackURL(for: id).path)
     }
 
     func videoBytes(for id: UUID) -> Int64 {

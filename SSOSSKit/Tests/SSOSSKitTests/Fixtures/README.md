@@ -64,3 +64,56 @@ Regenerating: take the published feed, keep two trips serving each of 431 and
 432, then every stop those trips call at. Against the full feed the reader
 resolves 1,203 of 1,220 stops in 0.75 s on an M-series Mac; the 17 it leaves
 undirected are poles served in both directions.
+
+### `test-corridor.zip`
+
+A synthetic GTSS feed with coordination attached, authored for the time space
+diagram tests. Not from any agency — four signals in a straight line up an
+invented Main St, 0.0029° of latitude (about 1055 ft) apart:
+
+| | |
+|---|---|
+| signals | 101-104, each with four approaches and four through phases |
+| clearance | 3.5 s yellow, 1.5 s all-red on every phase |
+| pattern | one, `1` "AM Peak", 90 s cycle, offsets referenced to begin of green |
+| offsets | 0, 20, 40, 60 s — a 20 s step per block |
+| splits | 50 s on phase 2 at every signal, so green is 45 s |
+
+The numbers are chosen so that one block at 1055 ft in 20 s is about 36 mph,
+and a vehicle holding that speed from the first signal's green stays inside
+the band the whole way down. `CoordinationEndToEndTests` asserts exactly that,
+and that arriving half a cycle early meets red instead.
+
+Regenerate by editing the `.txt` files and re-zipping; there is no script,
+because every number in it was chosen by hand to make a claim checkable.
+
+Its coordination files use the earlier placeholder spellings
+(`coord_patterns.txt`, `coord_offsets.txt`, `coord_schedule.txt`), which the
+reader still accepts. `california-coordination.zip` below is the current
+layout.
+
+### `california-coordination.zip`
+
+Real `timing2gtss` output for California Blvd southbound in Walnut Creek,
+extracted from the agency's own controller timing sheets:
+
+| | |
+|---|---|
+| corridor | `CAL-SB`, eight signals (`SIG-022`…`SIG-059`), southbound, America/Los_Angeles |
+| patterns | 1 (114 s), 3 (110 s), 5 (80 s) and FREE (cycle 0) |
+| offsets | per signal per pattern, with the coordinated phase stated — and it differs between patterns at the same signal |
+| schedule | weekday, Saturday and Sunday windows plus three floating holidays at priority 20 |
+| extras | `PhaseSequence.txt` (ring, barrier, position) and `warnings.txt` |
+
+Two things make it worth keeping as the fixture rather than a tidied copy.
+It joins to `walnut-creek.zip` only through the `SIG-022` ⇄ `22` id
+convention, which is the join the app has to get right; and its corridor
+file lists signal 59 after 28 when 59 is north of 28 on the ground, which is
+the out-of-order case `CorridorBuilder.backtracking` exists to catch.
+
+Regenerate from the sheets with the tool in `~/Documents/Projects/GTSS-FromTimingSheets`:
+
+```bash
+.venv/bin/python timing2gtss.py convert "<folder of timing sheets>" \
+    --corridors corridor_config.csv -o gtss_out
+```

@@ -32,6 +32,11 @@ final class SourceLibrary: ObservableObject {
     /// side table. Empty for a feed that ships no `phases.txt`.
     @Published private(set) var phaseMap = SignalPhaseMap()
 
+    /// Cycle, offset and split, joined across every enabled source. Empty
+    /// until a feed carries coordination files; the time space diagram is the
+    /// only thing that reads it.
+    @Published private(set) var coordinationPlan = CoordinationPlan()
+
     private let fileManager = FileManager.default
 
     init() {
@@ -119,7 +124,8 @@ final class SourceLibrary: ObservableObject {
 
             guard let format, format != .gbfsDiscovery else {
                 lastError = "That link did not return a feed OpenRoad recognises. "
-                    + "It reads GTSS and GTFS zips, GBFS station JSON, and asset CSVs. "
+                    + "It reads GTSS, signal timing and GTFS zips, GBFS station "
+                    + "JSON, and asset CSVs. "
                     + "If it is a Drive or Dropbox link, check it is shared with anyone "
                     + "who has the link."
                 return
@@ -143,8 +149,8 @@ final class SourceLibrary: ObservableObject {
         do {
             let data = try Data(contentsOf: url)
             guard let format = FeedDetector.detect(data), format != .gbfsDiscovery else {
-                lastError = "\(name) is not a feed OpenRoad recognises. It reads GTSS and "
-                    + "GTFS zips, GBFS station JSON, and asset CSVs."
+                lastError = "\(name) is not a feed OpenRoad recognises. It reads GTSS, signal "
+                    + "timing and GTFS zips, GBFS station JSON, and asset CSVs."
                 return
             }
             try adopt(data, format: format, name: name, origin: .file(name: name))
@@ -161,6 +167,8 @@ final class SourceLibrary: ObservableObject {
         switch format {
         case .gtss:
             try adoptGTSS(data, name: name, origin: origin, replacing: replacing)
+        case .gtssTiming:
+            try adoptTiming(data, name: name, origin: origin, replacing: replacing)
         case .gtfs:
             let feed = try GTFSReader.load(zipData: data)
             try adoptGTFS(data, feed: feed, name: name, origin: origin, replacing: replacing)
@@ -328,6 +336,51 @@ final class SourceLibrary: ObservableObject {
         reload()
     }
 
+    /// Take in a zip of coordination with no inventory.
+    ///
+    /// Kept apart from `adoptGTSS` because the guard that makes sense there —
+    /// refuse a feed with no intersections — is exactly wrong here: having no
+    /// intersections is what this format is. What it must have instead is
+    /// patterns, and a corridor or two to hang them on.
+    private func adoptTiming(
+        _ data: Data, name: String, origin: FeedSummary.Origin, replacing: UUID? = nil
+    ) throws {
+        let feed = try GTSSReader.loadCoordination(zipData: data)
+
+        guard feed.hasCoordination else {
+            lastError = feed.issues.first { $0.severity == .error }?.message
+                ?? "That zip has no usable coordination patterns."
+            return
+        }
+
+        let id = replacing ?? UUID()
+        let existing = sources.first { $0.id == id }
+
+        let source = DataSource(
+            id: id,
+            kind: .gtssTiming,
+            displayName: existing?.displayName ?? feed.feedCorridors.first?.name ?? name,
+            origin: origin,
+            importedAt: Date(),
+            isEnabled: true,
+            // A block it will never use. Timing creates no intersections, so
+            // nothing of its is ever renumbered — but every source has one,
+            // and handing out a fresh one keeps that invariant true.
+            idBlock: existing?.idBlock ?? nextIDBlock(),
+            agencyName: feed.agencyName,
+            signalCount: Set(feed.coordOffsets.map(\.signalID)).count,
+            approachCount: 0,
+            intersectionCount: 0,
+            warnings: feed.issues.filter { $0.severity == .warning }.map(\.message),
+            errors: feed.issues.filter { $0.severity == .error }.map(\.message),
+            patternCount: feed.coordPatterns.count
+        )
+
+        try write(source, payload: data)
+        lastError = nil
+        reload()
+    }
+
     private func adoptCSV(_ data: Data, name: String, origin: FeedSummary.Origin) throws {
         guard let text = String(data: data, encoding: .utf8) else {
             lastError = "\(name) is not readable as text."
@@ -430,6 +483,12 @@ final class SourceLibrary: ObservableObject {
         var combined: [IntersectionSpec] = []
         var phases: [GTSSPhase] = []
         var timings: [GTSSTiming] = []
+        var coordPatterns: [CoordPattern] = []
+        var coordOffsets: [CoordOffset] = []
+        var splits: [SplitTime] = []
+        var coordSchedule: [CoordScheduleStep] = []
+        var declaredCorridors: [FeedCorridor] = []
+        var phaseSequence: [PhaseSequenceEntry] = []
 
         for source in sources where source.isEnabled {
             guard let data = try? Data(contentsOf: payloadURL(for: source)) else { continue }
@@ -447,6 +506,32 @@ final class SourceLibrary: ObservableObject {
                 // ours — so the phase join still lines up afterwards.
                 phases += feed.phases
                 timings += feed.timings
+                // Keyed on the agency's own signal ids, which renumbering
+                // leaves alone, so timing from one source still joins to
+                // geometry from another.
+                coordPatterns += feed.coordPatterns
+                coordOffsets += feed.coordOffsets
+                splits += feed.splits
+                coordSchedule += feed.coordSchedule
+                declaredCorridors += feed.feedCorridors
+                phaseSequence += feed.phaseSequence
+
+            case .gtssTiming:
+                guard let feed = try? GTSSReader.loadCoordination(zipData: data) else {
+                    lastError = "\(source.displayName) could not be read. Import it again."
+                    continue
+                }
+                // Timing only: no intersections to renumber and no approaches
+                // to join. Everything here is keyed on the agency's own signal
+                // ids, which is what lets it answer for geometry that came
+                // from an entirely different source.
+                coordPatterns += feed.coordPatterns
+                coordOffsets += feed.coordOffsets
+                splits += feed.splits
+                coordSchedule += feed.coordSchedule
+                declaredCorridors += feed.feedCorridors
+                phaseSequence += feed.phaseSequence
+
             case .gtfs:
                 guard let stops = transitStops(for: source, zipData: data) else {
                     lastError = "\(source.displayName) could not be read. Import it again."
@@ -484,6 +569,11 @@ final class SourceLibrary: ObservableObject {
 
         intersections = combined
         phaseMap = SignalPhaseMap(phases: phases, timings: timings)
+        coordinationPlan = CoordinationPlan(
+            patterns: coordPatterns, offsets: coordOffsets,
+            splits: splits, schedule: coordSchedule,
+            corridors: declaredCorridors, phaseSequence: phaseSequence
+        )
     }
 
     /// The derived stops for a transit source, from cache or re-derived.

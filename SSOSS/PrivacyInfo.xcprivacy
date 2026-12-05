@@ -41,6 +41,26 @@
 			</array>
 		</dict>
 
+		<!-- MotionRecorder, once per drive. Core Motion stamps each sample
+		     with seconds since boot, so turning those into wall-clock
+		     instants — which is what lines the accelerometer trace up with
+		     the GPS track and the video — needs to know when boot was.
+		     Read once at the start of a recording and never afterwards.
+
+		     35F9.1 forbids sending the boot time or anything derived from it
+		     off the device. Nothing here does: the app has no backend, no
+		     analytics and no third-party SDK, and the only derived values are
+		     the timestamps in the drive's own motion.csv, which stay in the
+		     container unless the person exports their own file by hand. -->
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>35F9.1</string>
+			</array>
+		</dict>
+
 		<!-- Two uses, both on files this app wrote: the modification date
 		     shown beside a photo, and the entry timestamps written into an
 		     export zip. -->

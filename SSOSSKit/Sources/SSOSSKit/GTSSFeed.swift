@@ -176,6 +176,18 @@ public struct GTSSFeed: Sendable {
     public var phases: [GTSSPhase]
     /// Empty when the feed carries no `basic_timings.txt`, which is allowed.
     public var timings: [GTSSTiming]
+    /// Coordination, all optional. A feed without these loads exactly as it
+    /// did before they were read at all, and only the time space diagram goes
+    /// without. See Coordination.swift.
+    public var coordPatterns: [CoordPattern]
+    public var coordOffsets: [CoordOffset]
+    public var splits: [SplitTime]
+    public var coordSchedule: [CoordScheduleStep]
+    /// Coordinated groups the timing files declared, with their signals in
+    /// travel order. Empty for a feed that carries no `corridors.txt`.
+    public var feedCorridors: [FeedCorridor]
+    /// Ring-barrier sequence. Read and carried; not yet drawn.
+    public var phaseSequence: [PhaseSequenceEntry]
     public var issues: [GTSSIssue]
     /// The agency name from `agency.txt`, when the feed carries one. Not
     /// required for the analysis, but worth showing in the app.
@@ -186,6 +198,12 @@ public struct GTSSFeed: Sendable {
         approaches: [GTSSApproach] = [],
         phases: [GTSSPhase] = [],
         timings: [GTSSTiming] = [],
+        coordPatterns: [CoordPattern] = [],
+        coordOffsets: [CoordOffset] = [],
+        splits: [SplitTime] = [],
+        coordSchedule: [CoordScheduleStep] = [],
+        feedCorridors: [FeedCorridor] = [],
+        phaseSequence: [PhaseSequenceEntry] = [],
         issues: [GTSSIssue] = [],
         agencyName: String? = nil
     ) {
@@ -193,9 +211,24 @@ public struct GTSSFeed: Sendable {
         self.approaches = approaches
         self.phases = phases
         self.timings = timings
+        self.coordPatterns = coordPatterns
+        self.coordOffsets = coordOffsets
+        self.splits = splits
+        self.coordSchedule = coordSchedule
+        self.feedCorridors = feedCorridors
+        self.phaseSequence = phaseSequence
         self.issues = issues
         self.agencyName = agencyName
     }
+
+    /// True when the feed carries enough to draw a band for something.
+    public var hasCoordination: Bool {
+        !coordPatterns.isEmpty && !coordOffsets.isEmpty
+    }
+
+    /// True when this is a timing-only payload: coordination and nothing to
+    /// photograph. A zip of controller sheets rather than an inventory.
+    public var isTimingOnly: Bool { signals.isEmpty && hasCoordination }
 
     public var isOK: Bool {
         !issues.contains { $0.severity == .error }
@@ -262,13 +295,53 @@ public enum GTSSReader {
         return archive.contains(GTSSFeed.signalsFile)
     }
 
+    /// True for a zip of coordination alone: timing with no inventory.
+    ///
+    /// Timing now arrives separately from geometry, because it comes out of
+    /// controller sheets rather than out of the asset database. Such a zip has
+    /// no `signals.txt` and would otherwise be refused as "not a feed".
+    public static func looksLikeCoordination(zipData: Data) -> Bool {
+        guard let archive = try? MiniZip(data: zipData) else { return false }
+        guard !archive.contains(GTSSFeed.signalsFile) else { return false }
+        return CoordFiles.names(CoordFiles.patternSignals).contains { archive.contains($0) }
+            || CoordFiles.names(CoordFiles.patterns).contains { archive.contains($0) }
+    }
+
+    /// Load a coordination-only zip.
+    ///
+    /// The same reader, told not to insist on an inventory. Everything the
+    /// signals and approaches files would have provided comes from whichever
+    /// other source is loaded alongside — the join is by signal id, which both
+    /// sides carry.
+    public static func loadCoordination(zipData: Data) throws -> GTSSFeed {
+        let archive: MiniZip
+        do {
+            archive = try MiniZip(data: zipData)
+        } catch {
+            throw GTSSLoadError.unreadableArchive(underlying: error)
+        }
+        return load(from: { try archive.text(named: $0) }, requiresInventory: false)
+    }
+
     /// The shared body: `openFile` returns a member's text, or nil if absent.
-    static func load(from openFile: (String) throws -> String?) -> GTSSFeed {
+    ///
+    /// `requiresInventory` is false for a timing-only payload, where the
+    /// absence of signals and approaches is the format rather than a fault.
+    static func load(
+        from openFile: (String) throws -> String?, requiresInventory: Bool = true
+    ) -> GTSSFeed {
         var issues: [GTSSIssue] = []
         var signals: [GTSSSignal] = []
         var approaches: [GTSSApproach] = []
         var phases: [GTSSPhase] = []
         var timings: [GTSSTiming] = []
+        var coordPatterns: [CoordPattern] = []
+        var coordOffsets: [CoordOffset] = []
+        var splits: [SplitTime] = []
+        var coordSchedule: [CoordScheduleStep] = []
+        var feedCorridors: [FeedCorridor] = []
+        var corridorSignals: [FeedCorridorSignal] = []
+        var phaseSequence: [PhaseSequenceEntry] = []
         var agencyName: String?
 
         func text(_ name: String) -> String? {
@@ -282,13 +355,13 @@ public enum GTSSReader {
 
         if let signalsText = text(GTSSFeed.signalsFile) {
             signals = readSignals(signalsText, into: &issues)
-        } else {
+        } else if requiresInventory {
             issues.append(.init(.error, GTSSFeed.signalsFile, "required file missing from feed"))
         }
 
         if let approachesText = text(GTSSFeed.approachesFile) {
             approaches = readApproaches(approachesText, into: &issues)
-        } else {
+        } else if requiresInventory {
             issues.append(.init(.error, GTSSFeed.approachesFile, "required file missing from feed"))
         }
 
@@ -300,6 +373,116 @@ public enum GTSSReader {
 
         if let timingsText = try? openFile(GTSSFeed.timingsFile) {
             timings = readTimings(timingsText, into: &issues)
+        }
+
+        // Coordination. Each is optional, and each may be spelled .txt or
+        // .csv — a timing sheet is exported as a .csv and renaming it would
+        // be a step with nothing behind it.
+        func coordText(_ stems: [String]) -> (name: String, text: String)? {
+            for name in CoordFiles.names(stems) {
+                if let text = try? openFile(name) { return (name, text) }
+            }
+            return nil
+        }
+
+        if let found = coordText(CoordFiles.patterns) {
+            coordPatterns = GTSSFeed.readCoordPatterns(
+                found.text, file: found.name, into: &issues
+            )
+        }
+        if let found = coordText(CoordFiles.patternSignals) {
+            coordOffsets = GTSSFeed.readCoordOffsets(
+                found.text, file: found.name, into: &issues
+            )
+        }
+        if let found = coordText(CoordFiles.splits) {
+            splits = GTSSFeed.readSplits(found.text, file: found.name, into: &issues)
+        }
+        if let found = coordText(CoordFiles.schedule) {
+            coordSchedule = GTSSFeed.readCoordSchedule(
+                found.text, file: found.name, into: &issues
+            )
+        }
+        if let found = coordText(CoordFiles.corridors) {
+            feedCorridors = GTSSFeed.readFeedCorridors(
+                found.text, file: found.name, into: &issues
+            )
+        }
+        if let found = coordText(CoordFiles.corridorSignals) {
+            corridorSignals = GTSSFeed.readFeedCorridorSignals(
+                found.text, file: found.name, into: &issues
+            )
+        }
+        if let found = coordText(CoordFiles.phaseSequence) {
+            phaseSequence = GTSSFeed.readPhaseSequence(
+                found.text, file: found.name, into: &issues
+            )
+        }
+
+        // The two corridor files are one table in two parts, so they are
+        // joined here rather than left for every caller to join.
+        if !corridorSignals.isEmpty {
+            let grouped = Dictionary(grouping: corridorSignals, by: \.corridorID)
+            // A corridor with signals but no row of its own still belongs in
+            // the list: the order is the valuable half.
+            for corridorID in grouped.keys where !feedCorridors.contains(
+                where: { $0.corridorID == corridorID }
+            ) {
+                feedCorridors.append(FeedCorridor(corridorID: corridorID, name: corridorID))
+            }
+            feedCorridors = feedCorridors.map { corridor in
+                var copy = corridor
+                copy.signals = (grouped[corridor.corridorID] ?? [])
+                    .sorted { $0.sequence < $1.sequence }
+                return copy
+            }
+        }
+
+        // Free text the extractor wrote for a human: cycle mismatches against
+        // the reference signal, signals running free inside a coordinated
+        // pattern, schedule entries that never fire. Carried through as
+        // warnings rather than left in the zip, because the whole point of
+        // them is that somebody reads them.
+        if let warningsText = try? openFile(CoordFiles.warnings) {
+            for line in warningsText.split(separator: "\n") {
+                let message = line.trimmingCharacters(in: .whitespaces)
+                guard !message.isEmpty else { continue }
+                issues.append(.init(.warning, CoordFiles.warnings, message))
+            }
+        }
+
+        // An offset with no pattern behind it cannot be resolved into a band,
+        // and the cause is nearly always a typo in one of the two files.
+        let knownPatterns = Set(coordPatterns.map(\.patternID))
+        let danglingPatterns = Set(coordOffsets.map(\.patternID))
+            .subtracting(knownPatterns).sorted()
+        if !danglingPatterns.isEmpty {
+            issues.append(
+                .init(
+                    .warning, CoordFiles.label(CoordFiles.patternSignals),
+                    "offset(s) reference unknown pattern_id(s): "
+                        + danglingPatterns.joined(separator: ", ")
+                )
+            )
+        }
+
+        // A schedule naming a pattern nobody wrote down leaves the corridor
+        // with no answer at exactly the time of day that row covers, which is
+        // not something to discover while driving it.
+        let scheduledPatterns = Set(coordSchedule.map(\.patternID))
+            .subtracting(knownPatterns)
+            .filter { id in
+                !CoordScheduleStep(patternID: id, days: [], startSeconds: 0).isFree
+            }
+            .sorted()
+        if !scheduledPatterns.isEmpty {
+            issues.append(
+                .init(
+                    .warning, CoordFiles.label(CoordFiles.schedule),
+                    "schedule names pattern(s) that are not defined: "
+                        + scheduledPatterns.joined(separator: ", ")
+                )
+            )
         }
 
         // Optional, and purely cosmetic: it gives the app something to label
@@ -323,7 +506,9 @@ public enum GTSSReader {
 
         return GTSSFeed(
             signals: signals, approaches: approaches, phases: phases, timings: timings,
-            issues: issues, agencyName: agencyName
+            coordPatterns: coordPatterns, coordOffsets: coordOffsets, splits: splits,
+            coordSchedule: coordSchedule, feedCorridors: feedCorridors,
+            phaseSequence: phaseSequence, issues: issues, agencyName: agencyName
         )
     }
 
@@ -576,6 +761,44 @@ enum CSV {
             result.append((line: offset + 2, row: row))
         }
         return result
+    }
+
+    /// The same, where each required column has several accepted spellings.
+    ///
+    /// One timing sheet's extractor writes `cycle_length_s` and another writes
+    /// `cycle_length`; both are the same column, and a reader that insists on
+    /// one of them turns a naming preference into a failed import.
+    static func rows(
+        _ text: String, requireAny: [[String]], file: String, issues: inout [GTSSIssue]
+    ) -> [Row] {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            issues.append(.init(.error, file, "file is empty"))
+            return []
+        }
+        let present = Set(header(text))
+        let missing = requireAny.filter { group in group.allSatisfy { !present.contains($0) } }
+        guard missing.isEmpty else {
+            issues.append(
+                .init(
+                    .error, file,
+                    "missing required column(s): "
+                        + missing.map { $0.joined(separator: " or ") }.joined(separator: ", "),
+                    line: 1
+                )
+            )
+            return []
+        }
+        return rows(text, required: [], file: file, issues: &issues)
+    }
+
+    /// The column names, without parsing the whole file to get them.
+    static func header(_ text: String) -> [String] {
+        let firstLine = text.split(
+            separator: "\n", maxSplits: 1, omittingEmptySubsequences: false
+        ).first.map(String.init) ?? ""
+        return parse(firstLine.trimmingCharacters(in: CharacterSet(charactersIn: "\r")))
+            .first?
+            .map { $0.trimmingCharacters(in: .whitespaces) } ?? []
     }
 
     /// Split into records of fields. RFC 4180 quoting, with `""` as an escaped

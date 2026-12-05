@@ -41,8 +41,34 @@ struct Recording: Identifiable, Codable, Hashable {
     /// complete.
     var isComplete: Bool = true
 
+    /// Whether this drive filmed anything.
+    ///
+    /// False for a GPS-only drive, where the camera was never started. It is
+    /// not the same question as `RecordingStore.hasVideo`, which asks the
+    /// filesystem — a drive whose footage was deleted to free space answers
+    /// true here and false there, and the two cases deserve different words:
+    /// one lost something, the other never had it.
+    ///
+    /// Defaults to true, so every `recording.json` written before this existed
+    /// — all of which filmed — reads correctly.
+    var recordedVideo: Bool = true
+
+    /// Whether this drive kept its GPS track.
+    ///
+    /// False for a video-only drive. As with `recordedVideo`, this is what
+    /// the drive was asked to do, not what is on disk — a track that was
+    /// wanted and never arrived, because location was refused, is a different
+    /// story and deserves different words.
+    var recordedTrack: Bool = true
+
+    /// One initialiser, with `id` defaulted.
+    ///
+    /// There were two, identical but for `isComplete` and a default on `id`,
+    /// which meant overload resolution decided which one a call site got —
+    /// and that a field added to one of them was silently missing from half
+    /// the app's recordings.
     init(
-        id: UUID,
+        id: UUID = UUID(),
         startedAt: Date,
         duration: TimeInterval,
         videoStartWallClock: Date,
@@ -50,7 +76,9 @@ struct Recording: Identifiable, Codable, Hashable {
         distanceFeet: Double,
         status: Status = .notProcessed,
         feedName: String? = nil,
-        isComplete: Bool = true
+        isComplete: Bool = true,
+        recordedVideo: Bool = true,
+        recordedTrack: Bool = true
     ) {
         self.id = id
         self.startedAt = startedAt
@@ -61,6 +89,8 @@ struct Recording: Identifiable, Codable, Hashable {
         self.status = status
         self.feedName = feedName
         self.isComplete = isComplete
+        self.recordedVideo = recordedVideo
+        self.recordedTrack = recordedTrack
     }
 
     /// Hand-written for the reason `Status` documents just below: the
@@ -78,6 +108,10 @@ struct Recording: Identifiable, Codable, Hashable {
         status = try container.decodeIfPresent(Status.self, forKey: .status) ?? .notProcessed
         feedName = try container.decodeIfPresent(String.self, forKey: .feedName)
         isComplete = try container.decodeIfPresent(Bool.self, forKey: .isComplete) ?? true
+        recordedVideo = try container.decodeIfPresent(
+            Bool.self, forKey: .recordedVideo) ?? true
+        recordedTrack = try container.decodeIfPresent(
+            Bool.self, forKey: .recordedTrack) ?? true
     }
 
     enum Status: Codable, Hashable {
@@ -166,26 +200,6 @@ struct Recording: Identifiable, Codable, Hashable {
                 try nested.encode(reason, forKey: .reason)
             }
         }
-    }
-
-    init(
-        id: UUID = UUID(),
-        startedAt: Date,
-        duration: TimeInterval,
-        videoStartWallClock: Date,
-        pointCount: Int,
-        distanceFeet: Double,
-        status: Status = .notProcessed,
-        feedName: String? = nil
-    ) {
-        self.id = id
-        self.startedAt = startedAt
-        self.duration = duration
-        self.videoStartWallClock = videoStartWallClock
-        self.pointCount = pointCount
-        self.distanceFeet = distanceFeet
-        self.status = status
-        self.feedName = feedName
     }
 }
 

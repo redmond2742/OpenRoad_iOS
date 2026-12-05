@@ -619,7 +619,7 @@ struct ObservationRow: View {
                         .fill(Color(.tertiarySystemFill))
                         .frame(width: 78, height: 50)
                         .overlay {
-                            Image(systemName: "photo.badge.exclamationmark")
+                            Image(systemName: "exclamationmark.triangle")
                                 .font(.caption)
                                 .foregroundStyle(.tertiary)
                         }

@@ -27,6 +27,19 @@ struct RecordView: View {
     /// screen is the confirmation — a small badge somewhere would be missed by
     /// somebody whose eyes are on the road.
     @State private var isFlashing = false
+    /// Drives the live diagram's sliding window. Kept here so the whole screen
+    /// runs on the one 4 Hz ticker rather than each panel starting its own.
+    @State private var tickNow = Date()
+
+    /// What the drive in progress is keeping, decided when Record was
+    /// pressed.
+    ///
+    /// Read rather than the settings everywhere a running drive is
+    /// concerned: what a recording contains is settled when it starts, so a
+    /// switch flipped mid-drive must not change what the finished recording
+    /// claims about itself.
+    @State private var isFilming = false
+    @State private var isTracking = true
 
     /// Compact height is landscape on every iPhone, which is the case that
     /// matters here — a phone in a windscreen mount.
@@ -37,11 +50,7 @@ struct RecordView: View {
 
     var body: some View {
         ZStack {
-            CameraPreview(
-                session: app.capture.session,
-                rotationAngle: app.capture.previewRotationAngle
-            )
-            .ignoresSafeArea()
+            primarySurface
 
             // Under the chrome on purpose: the record button, the switches and
             // the overlays all sit above this and take their own taps first, so
@@ -59,9 +68,17 @@ struct RecordView: View {
                 .frame(width: 0, height: 0)
                 .allowsHitTesting(false)
 
-            if app.capture.permission != .granted {
+            if app.settings.recordsVideo, app.capture.permission != .granted {
                 permissionWall
+            } else if app.settings.recordsTrack, !app.settings.recordsVideo, locationRefused {
+                locationWall
             }
+
+            // Below the chrome on purpose: a panel dragged over the record
+            // button would otherwise be able to swallow the tap that stops the
+            // drive. The chrome's spacers do not take hits, so the panels are
+            // still reachable everywhere the controls are not.
+            floatingWindows
 
             if isLandscape { landscapeChrome } else { portraitChrome }
 
@@ -84,10 +101,7 @@ struct RecordView: View {
             }
         }
         .task {
-            await app.capture.configure(
-                quality: app.settings.captureQuality, frameRate: app.settings.frameRate
-            )
-            app.capture.startSession()
+            await syncCamera()
             app.track.requestPermission()
             app.track.startUpdates()
             // Off by default on iOS, and `batteryLevel` reports -1 until it is
@@ -98,7 +112,15 @@ struct RecordView: View {
         .onDisappear {
             if !app.capture.isRecording { app.capture.stopSession() }
         }
+        // Switching video off mid-screen has to actually stop the camera, not
+        // merely stop drawing it: a running session holds the lens, keeps the
+        // orange indicator lit and costs battery, and a person who asked for
+        // GPS only has asked for none of that.
+        .onChange(of: app.settings.recordsVideo) { _ in
+            Task { await syncCamera() }
+        }
         .onReceive(ticker) { _ in
+            tickNow = Date()
             if let startedAt { elapsed = Date().timeIntervalSince(startedAt) }
             readBattery()
             // Distance-to-stop and arrival come from the same location stream
@@ -165,7 +187,7 @@ struct RecordView: View {
     /// covers the record button.
     private func topOverlays(horizontal: CGFloat, top: CGFloat) -> some View {
         HStack(alignment: .top) {
-            if app.settings.showRecordMap {
+            if app.settings.showRecordMap, shownSurface != .map {
                 SignalMapOverlay()
             }
             // Keyed on the watch actually running, not on the map switch: the
@@ -189,7 +211,7 @@ struct RecordView: View {
         HStack(spacing: 0) {
             readout(
                 title: "Time",
-                value: app.capture.isRecording ? Self.duration(elapsed) : "—"
+                value: isDriving ? Self.duration(elapsed) : "—"
             )
             divider
             readout(
@@ -253,7 +275,7 @@ struct RecordView: View {
         VStack(spacing: 14) {
             readout(
                 title: "Time",
-                value: app.capture.isRecording ? Self.duration(elapsed) : "—"
+                value: isDriving ? Self.duration(elapsed) : "—"
             )
             readout(
                 title: "Speed",
@@ -324,20 +346,17 @@ struct RecordView: View {
     /// taps away in another tab.
     private var formatBadge: some View {
         VStack(spacing: 1) {
-            Label(
-                app.capture.recordsLandscape ? "Widescreen 16:9" : "Portrait 9:16",
-                systemImage: app.capture.recordsLandscape
-                    ? "rectangle" : "rectangle.portrait"
-            )
-            .font(.caption2.weight(.medium))
+            // What is being kept is a bigger difference than any of the
+            // settings this badge was built to show, and it is the one a
+            // person would be sorriest to discover an hour into a drive — so
+            // it is said here, in the place already being glanced at, rather
+            // than left to the menu that set it.
+            Label(captureHeadline, systemImage: captureSymbol)
+                .font(.caption2.weight(.medium))
 
-            Text(
-                app.settings.captureQuality
-                    .dimensionText(landscape: app.capture.recordsLandscape)
-                    + "  ·  " + app.settings.frameRate.title
-            )
-            .font(.caption2.monospacedDigit())
-            .foregroundStyle(.white.opacity(0.75))
+            Text(captureDetail)
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.white.opacity(0.75))
         }
         .foregroundStyle(.white)
         .lineLimit(1)
@@ -345,6 +364,53 @@ struct RecordView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(.black.opacity(0.45), in: Capsule())
+    }
+
+    /// What this drive will produce, named in one phrase.
+    private var captureHeadline: String {
+        switch (app.settings.recordsVideo, app.settings.recordsTrack) {
+        case (true, true):
+            app.capture.recordsLandscape ? "Widescreen 16:9" : "Portrait 9:16"
+        case (true, false): "Video only"
+        case (false, true): "GPS only"
+        case (false, false): "Nothing to record"
+        }
+    }
+
+    private var captureSymbol: String {
+        switch (app.settings.recordsVideo, app.settings.recordsTrack) {
+        case (true, true):
+            app.capture.recordsLandscape ? "rectangle" : "rectangle.portrait"
+        case (true, false): "location.slash"
+        case (false, true): "video.slash"
+        case (false, false): "exclamationmark.triangle"
+        }
+    }
+
+    /// The second line: the format when there is one, and what is missing
+    /// when something is.
+    private var captureDetail: String {
+        var parts: [String] = []
+        if app.settings.recordsVideo {
+            parts.append(
+                app.settings.captureQuality
+                    .dimensionText(landscape: app.capture.recordsLandscape)
+                    + "  ·  " + app.settings.frameRate.title
+            )
+        }
+        if app.settings.recordsTrack, !app.settings.recordsVideo {
+            parts.append("Track and marks")
+        }
+        if !app.settings.recordsTrack, app.settings.recordsVideo {
+            // Said rather than left out: a drive with no track can never be
+            // processed, and that is not obvious from a screen that is
+            // otherwise filming normally.
+            parts.append("no track  ·  cannot be processed")
+        }
+        if !app.settings.recordsVideo, app.settings.recordsTrack {
+            parts.append("no video")
+        }
+        return parts.joined(separator: "  ·  ")
     }
 
     // MARK: - Banners
@@ -361,6 +427,32 @@ struct RecordView: View {
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .padding(.horizontal, 16)
         .padding(.bottom, 12)
+    }
+
+    /// Nothing at all would be recorded, so this is the same kind of stop the
+    /// camera wall is.
+    ///
+    /// Only shown in GPS-only mode. With the camera on, a drive with location
+    /// refused still produces footage worth keeping, so a full-screen wall
+    /// over the preview would be a lie about what is possible.
+    private var locationRefused: Bool {
+        app.track.authorization == .denied || app.track.authorization == .restricted
+    }
+
+    private var locationWall: some View {
+        EmptyStateView(
+            symbol: "location.slash",
+            title: "Location access needed",
+            message: "A GPS-only drive is nothing but the track, so there is nothing "
+                + "to record without location. Enable location access in Settings.",
+            actionTitle: "Open Settings",
+            action: {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+        )
+        .background(.regularMaterial)
     }
 
     private var permissionWall: some View {
@@ -385,7 +477,7 @@ struct RecordView: View {
         VStack(spacing: 12) {
             formatBadge
             HStack(spacing: 24) {
-                mapToggleButton
+                viewMenu
                 recordButton
                 photoTapButton
             }
@@ -405,7 +497,7 @@ struct RecordView: View {
             // 148 points wide and a switch either side of a 76-point button
             // would either overflow it or push the record button off centre.
             HStack(spacing: 12) {
-                mapToggleButton
+                viewMenu
                 photoTapButton
             }
         }
@@ -424,21 +516,232 @@ struct RecordView: View {
     /// way is the moment both hands are on the wheel and every map is in the
     /// way — so a separate switch for each, in a Settings screen three taps
     /// away, was one switch too many and in the wrong place.
-    private var mapToggleButton: some View {
-        Button {
-            app.settings.showRecordMap.toggle()
+    ///
+    /// Now one menu rather than one switch, because there are three things
+    /// that can be on screen and any of them can be the main one. It still
+    /// costs a single slot in the control row, which is the only budget the
+    /// landscape column has.
+    private var viewMenu: some View {
+        Menu {
+            // Buttons rather than a Picker. A Picker inside a Menu renders
+            // its options inline and discards any Section header around it,
+            // which left two groups of identically-named rows — one choosing
+            // the main view, one toggling a window — with nothing to tell
+            // them apart.
+            Section("Show full screen") {
+                ForEach(availableSurfaces) { surface in
+                    Button {
+                        app.settings.recordSurface = surface
+                    } label: {
+                        Label(
+                            surface.title,
+                            systemImage: surface == shownSurface
+                                ? "checkmark" : surface.symbolName
+                        )
+                    }
+                }
+            }
+
+            Section("Windows") {
+                if shownSurface != .map {
+                    Toggle("Map", isOn: $app.settings.showRecordMap)
+                }
+                if shownSurface != .diagram {
+                    Toggle("Time-space diagram", isOn: $app.settings.recordShowsDiagram)
+                }
+                if app.settings.recordsVideo, shownSurface != .camera {
+                    Toggle("Camera", isOn: $app.settings.recordShowsCamera)
+                }
+            }
+
+            // Last, because it is the least often changed and the most
+            // consequential: everything above it only decides what is drawn,
+            // and this decides what is kept.
+            //
+            // All of it in one place, on the screen where the decision is
+            // made. These were spread between a Settings tab and nowhere at
+            // all, which meant the answer to "what is this drive actually
+            // recording" could not be read off the screen doing the
+            // recording.
+            Section("Record") {
+                // Each switch is frozen for the duration of a drive. What a
+                // recording contains is settled when it starts — a movie's
+                // dimensions at its first frame, a track at its first fix —
+                // so offering these mid-drive would be offering something
+                // that cannot be done.
+                Toggle("Video", isOn: $app.settings.recordsVideo)
+                    .disabled(isDriving || !canDropVideo)
+                Toggle("GPS track", isOn: $app.settings.recordsTrack)
+                    .disabled(isDriving || !canDropTrack)
+                Toggle("Rough pavement", isOn: $app.settings.recordMotion)
+                    .disabled(isDriving)
+                if app.settings.recordsVideo {
+                    Toggle("Signal state", isOn: $app.settings.watchSignalState)
+                        .disabled(isDriving)
+                }
+            }
         } label: {
-            Image(systemName: app.settings.showRecordMap ? "map.fill" : "map")
+            Image(systemName: menuSymbol)
                 .font(.title3)
-                .foregroundStyle(app.settings.showRecordMap ? Color.ssossBlue : .white)
+                .foregroundStyle(Color.ssossBlue)
                 .frame(width: Self.switchSize, height: Self.switchSize)
                 .background(.black.opacity(0.45), in: Circle())
         }
         .accessibilityLabel(
-            app.settings.showRecordMap
-                ? (app.guide.isActive ? "Hide the maps" : "Hide the signal map")
-                : (app.guide.isActive ? "Show the maps" : "Show the signal map")
+            app.settings.recordsVideo
+                ? "Main view: \(shownSurface.title)"
+                : "Main view: \(shownSurface.title), recording GPS only"
         )
+        .accessibilityHint(
+            "Choose what fills the screen, which windows are shown, and whether "
+                + "the drive is filmed"
+        )
+    }
+
+    /// The surface symbol, with the camera struck through when nothing is
+    /// being filmed — so the collapsed control row says so too, not only the
+    /// badge above it.
+    private var menuSymbol: String {
+        app.settings.recordsVideo ? shownSurface.symbolName : "video.slash"
+    }
+
+    /// A drive has to record something.
+    ///
+    /// Video and track are the two things a drive is made of, and everything
+    /// else is derived from one of them, so the last of the pair cannot be
+    /// switched off — the switch is greyed rather than hidden, because the
+    /// reason it will not move is worth seeing.
+    private var canDropVideo: Bool { app.settings.recordsTrack }
+    private var canDropTrack: Bool { app.settings.recordsVideo }
+
+    /// What can fill the screen right now.
+    ///
+    /// The camera drops out of the list in GPS-only mode rather than showing
+    /// a choice that would produce a black rectangle.
+    private var availableSurfaces: [RecordSurface] {
+        app.settings.recordsVideo
+            ? RecordSurface.allCases
+            : RecordSurface.allCases.filter { $0 != .camera }
+    }
+
+    /// The surface actually drawn.
+    ///
+    /// Computed rather than written back to settings: switching video off
+    /// while the camera is the main view has to show something else, but it
+    /// must not forget that the camera is what this person normally watches.
+    /// Turning video back on returns them to it.
+    private var shownSurface: RecordSurface {
+        let stored = app.settings.recordSurface
+        guard !app.settings.recordsVideo, stored == .camera else { return stored }
+        return .map
+    }
+
+    /// Whether a drive is underway.
+    ///
+    /// The track, not the camera: a GPS-only drive is recording, and so is a
+    /// filmed one whose camera has stumbled. `TrackRecorder` is started for
+    /// every drive and stopped at the end of every drive, which makes it the
+    /// one honest answer.
+    private var isDriving: Bool { app.track.isRecording }
+
+    /// Bring the capture session into line with the setting.
+    private func syncCamera() async {
+        guard app.settings.recordsVideo else {
+            app.capture.stopSession()
+            return
+        }
+        await app.capture.configure(
+            quality: app.settings.captureQuality, frameRate: app.settings.frameRate
+        )
+        app.capture.startSession()
+    }
+
+    // MARK: - Surfaces
+
+    /// Whatever fills the screen behind the controls.
+    ///
+    /// Switching this does not touch the capture session: a drive records the
+    /// same whether or not its preview is the thing being looked at.
+    @ViewBuilder
+    private var primarySurface: some View {
+        switch shownSurface {
+        case .camera:
+            CameraPreview(
+                session: app.capture.session,
+                rotationAngle: app.capture.previewRotationAngle
+            )
+            .ignoresSafeArea()
+
+        case .diagram:
+            // Inset rather than full-bleed. A camera preview behind the
+            // telemetry bar loses nothing — it is a photograph of the road,
+            // and the interesting part is in the middle. A diagram behind the
+            // telemetry bar loses a signal's whole line, which is the one
+            // thing it exists to show. The insets clear the chrome that is
+            // drawn over this layer.
+            LiveTSDView(now: tickNow)
+                .padding(chromeInsets)
+
+        case .map:
+            // Full-bleed on purpose: a map reads fine with its corners
+            // covered, and the extra area is worth more than the corners.
+            RecordMapSurface()
+                .ignoresSafeArea()
+        }
+    }
+
+    /// Room for the chrome that the primary surface is drawn beneath.
+    ///
+    /// The telemetry bar and controls are a layer above this one, so anything
+    /// that has to stay legible has to be told where they are. The numbers
+    /// match `telemetryRail`'s 104-point width and `controlsColumn`'s 148.
+    private var chromeInsets: EdgeInsets {
+        isLandscape
+            ? EdgeInsets(top: 6, leading: 104, bottom: 6, trailing: 148)
+            : EdgeInsets(top: 62, leading: 0, bottom: 136, trailing: 0)
+    }
+
+    /// The surfaces that are not the main one, as cards you can move, resize
+    /// and double-tap to swap into the background.
+    private var floatingWindows: some View {
+        VStack(alignment: .trailing, spacing: 10) {
+            if app.settings.recordShowsDiagram, shownSurface != .diagram {
+                FloatingPanel(
+                    scale: $app.settings.recordDiagramScale,
+                    baseWidth: 215,
+                    onFlip: { app.settings.recordSurface = .diagram },
+                    onClose: { app.settings.recordShowsDiagram = false }
+                ) {
+                    LiveTSDView(now: tickNow, isCompact: true)
+                        .frame(height: 130)
+                }
+            }
+
+            // Not merely hidden in GPS-only mode: there is no session running
+            // behind it, so the card would be a white rectangle.
+            if app.settings.recordsVideo, app.settings.recordShowsCamera,
+               shownSurface != .camera {
+                FloatingPanel(
+                    scale: $app.settings.recordCameraScale,
+                    baseWidth: 150,
+                    onFlip: { app.settings.recordSurface = .camera },
+                    onClose: { app.settings.recordShowsCamera = false }
+                ) {
+                    CameraPreview(
+                        session: app.capture.session,
+                        rotationAngle: app.capture.previewRotationAngle
+                    )
+                    .frame(height: 100)
+                    .allowsHitTesting(false)
+                }
+            }
+        }
+        // Centred vertically against the trailing edge: the signal map card
+        // owns the top-left and the record button owns the bottom-centre, so
+        // this is the one part of the screen nothing else claims. Dragging
+        // moves them from here.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+        .padding(.trailing, 12)
     }
 
     /// Photo-Tap: turn the whole picture into a marker button.
@@ -496,7 +799,10 @@ struct RecordView: View {
         let mark = app.taps.mark(
             at: app.track.currentLocation,
             courseDegrees: app.track.currentCourseDegrees,
-            videoStart: app.capture.videoStartWallClock
+            // Same stale-timestamp trap as in `finish`: with nothing being
+            // filmed there is no offset into anything, and a number derived
+            // from an older drive's first frame would be worse than none.
+            videoStart: isFilming ? app.capture.videoStartWallClock : nil
         )
 
         guard mark != nil else {
@@ -528,17 +834,32 @@ struct RecordView: View {
                     .strokeBorder(.black, lineWidth: 4)
                     .frame(width: 76, height: 76)
                 RoundedRectangle(
-                    cornerRadius: app.capture.isRecording ? 6 : 30, style: .continuous
+                    cornerRadius: isDriving ? 6 : 30, style: .continuous
                 )
                 .fill(.red)
                 .frame(
-                    width: app.capture.isRecording ? 30 : 60,
-                    height: app.capture.isRecording ? 30 : 60
+                    width: isDriving ? 30 : 60,
+                    height: isDriving ? 30 : 60
                 )
             }
         }
-        .disabled(app.capture.permission != .granted || isFinishing)
-        .animation(.snappy(duration: 0.2), value: app.capture.isRecording)
+        .disabled(!canRecord || isFinishing)
+        .animation(.snappy(duration: 0.2), value: isDriving)
+    }
+
+    /// Whether there is anything to record with.
+    ///
+    /// Each stream asks for the permission it actually needs, and a drive
+    /// needs every permission for the streams it is keeping: a filmed drive
+    /// needs the camera, and one keeping a track needs location. Location is
+    /// required either way in practice — it is what keeps the app running
+    /// behind a locked screen — but refusing to start a video-only drive
+    /// over it would be refusing something that does work.
+    private var canRecord: Bool {
+        if isDriving { return true }
+        if app.settings.recordsVideo, app.capture.permission != .granted { return false }
+        if app.settings.recordsTrack, !app.track.isAuthorized { return false }
+        return app.settings.recordsVideo || app.settings.recordsTrack
     }
 
     // The camera preview behind this is usually dark, but the permission wall
@@ -567,13 +888,19 @@ struct RecordView: View {
                 ? "Volume or screen to mark"
                 : "Tap the picture to mark"
         }
-        return app.capture.isRecording ? "Tap to stop" : "Tap to record"
+        if isDriving { return "Tap to stop" }
+        switch (app.settings.recordsVideo, app.settings.recordsTrack) {
+        case (true, true): return "Tap to record"
+        case (true, false): return "Tap to record video only"
+        case (false, true): return "Tap to record GPS only"
+        case (false, false): return "Switch on video or the track first"
+        }
     }
 
     // MARK: - Actions
 
     private func toggle() {
-        if app.capture.isRecording {
+        if isDriving {
             Task { await finish() }
         } else {
             start()
@@ -591,6 +918,13 @@ struct RecordView: View {
         recordingID = id
         let began = Date()
         startedAt = began
+        // Frozen for the drive: everything from here to `finish` asks these
+        // rather than the settings. Read into locals as well, because the
+        // rest of this function needs the values it was just given.
+        let filming = app.settings.recordsVideo
+        let tracking = app.settings.recordsTrack
+        isFilming = filming
+        isTracking = tracking
 
         // A manifest and a journal before the first frame, so an interrupted
         // drive leaves something that says what it was rather than an
@@ -607,13 +941,24 @@ struct RecordView: View {
                 videoStartWallClock: began,
                 pointCount: 0,
                 distanceFeet: 0,
-                isComplete: false
+                isComplete: false,
+                recordedVideo: filming,
+                recordedTrack: tracking
             )
         )
         elapsed = 0
-        app.track.startRecording()
+        // Started either way. Its second job — asking for Always
+        // authorization and arming background updates — is what keeps a
+        // drive alive behind a locked screen, and a video-only drive needs
+        // that every bit as much.
+        app.track.startRecording(keepingTrack: tracking)
         app.taps.start(recordingID: id, in: app.store.directory(for: id))
         if app.settings.recordMotion { app.motion.startRecording() }
+        guard filming else { return }
+
+        // Both of these read the camera, so neither has anything to do on a
+        // GPS-only drive: the watcher classifies frames, and the movie is the
+        // frames.
         if app.settings.watchSignalState {
             SignalWatchService.prepareAudio()
             app.signalWatch.start(recordingID: id, capture: app.capture)
@@ -639,7 +984,14 @@ struct RecordView: View {
 
         // Without a first-frame timestamp there is nothing to align the track
         // to, so the recording is kept but cannot be processed.
-        let videoStart = app.capture.videoStartWallClock ?? startedAt ?? Date()
+        //
+        // `videoStartWallClock` is not cleared when a recording stops, so on a
+        // GPS-only drive it would still hold the first frame of whichever
+        // drive last filmed — hours ago, and wrong by exactly that much. The
+        // drive's own start is the time base when there is no first frame.
+        let videoStart = isFilming
+            ? (app.capture.videoStartWallClock ?? startedAt ?? Date())
+            : (startedAt ?? Date())
 
         let recording = Recording(
             id: id,
@@ -647,7 +999,9 @@ struct RecordView: View {
             duration: elapsed,
             videoStartWallClock: videoStart,
             pointCount: points.count,
-            distanceFeet: app.track.distanceFeet
+            distanceFeet: app.track.distanceFeet,
+            recordedVideo: isFilming,
+            recordedTrack: isTracking
         )
 
         do {
@@ -664,6 +1018,8 @@ struct RecordView: View {
         recordingID = nil
         startedAt = nil
         elapsed = 0
+        isFilming = false
+        isTracking = true
     }
 
     // MARK: - Formatting

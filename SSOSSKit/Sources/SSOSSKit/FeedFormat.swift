@@ -22,6 +22,9 @@ import Foundation
 public enum FeedFormat: String, Hashable, Sendable {
     /// A GTSS zip of signals and approaches.
     case gtss
+    /// A zip of coordination alone — patterns, offsets, splits and a
+    /// schedule — with no inventory to photograph.
+    case gtssTiming
     /// A GTFS zip of transit stops.
     case gtfs
     /// GBFS `station_information.json`.
@@ -34,6 +37,7 @@ public enum FeedFormat: String, Hashable, Sendable {
     public var title: String {
         switch self {
         case .gtss: "GTSS feed"
+        case .gtssTiming: "Signal timing"
         case .gtfs: "Transit feed (GTFS)"
         case .gbfsStations, .gbfsDiscovery: "Bike share feed (GBFS)"
         case .csvTargets: "Asset list (CSV)"
@@ -57,6 +61,7 @@ public enum FeedDetector {
             // unambiguous, whereas a GTFS archive occasionally ships extra files
             // that are not part of the spec.
             if GTSSReader.looksLikeFeed(zipData: data) { return .gtss }
+            if GTSSReader.looksLikeCoordination(zipData: data) { return .gtssTiming }
             if GTFSReader.looksLikeFeed(zipData: data) { return .gtfs }
             return nil
         }

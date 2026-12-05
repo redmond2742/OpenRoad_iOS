@@ -142,6 +142,35 @@ final class ProcessingService: ObservableObject {
             return
         }
 
+        // Every pass — sight distance, pavement and driving events alike —
+        // cuts its frames out of the movie, so a drive without one has
+        // nothing to process. Checked before the clearing below rather than
+        // left to fail in `run`, because failing there would delete the
+        // drive's existing photos on the way to an error.
+        guard store.hasVideo(for: recording.id) else {
+            lastError = "This drive has no video, so there are no frames to process."
+            // Still the batch's turn to move on. A drive that cannot be
+            // processed must not be able to stall the queue behind it.
+            if batch != nil {
+                batch?.done += 1
+                advance()
+            }
+            return
+        }
+
+        // Every frame this pass cuts is placed by the track: where the
+        // vehicle was, how fast, and therefore which sighting happened when.
+        // Footage on its own is just footage.
+        guard store.hasTrack(for: recording.id) else {
+            lastError = "This drive has no GPS track, so there is nothing to place "
+                + "its frames against."
+            if batch != nil {
+                batch?.done += 1
+                advance()
+            }
+            return
+        }
+
         // Replace rather than accumulate: a re-run against changed sources must
         // not leave last run's photos beside this run's.
         if !intersections.isEmpty { store.clearSightingImages(for: recording.id) }

@@ -118,8 +118,16 @@ struct RecordingRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            VideoThumbnail(url: app.store.videoURL(for: recording.id))
-                .frame(width: 74, height: 54)
+            VideoThumbnail(
+                url: app.store.videoURL(for: recording.id),
+                // A GPS-only drive has no frame to show, and a film reel
+                // standing in for one would read as footage that failed to
+                // load rather than footage that was never taken.
+                placeholder: recording.recordedVideo
+                    ? "film"
+                    : "point.topleft.down.curvedto.point.bottomright.up"
+            )
+            .frame(width: 74, height: 54)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 
             VStack(alignment: .leading, spacing: 4) {
@@ -379,6 +387,7 @@ struct RecordingDetailView: View {
     }
 
     private var hasVideo: Bool { app.store.hasVideo(for: recording.id) }
+    private var hasTrack: Bool { app.store.hasTrack(for: recording.id) }
 
     @State private var isImportingTaps = false
 
@@ -397,10 +406,32 @@ struct RecordingDetailView: View {
     }
 
     private var shareItems: [URL] {
-        var items = [app.store.trackURL(for: recording.id)]
-        if hasVideo { items.insert(app.store.videoURL(for: recording.id), at: 0) }
+        var items: [URL] = []
+        if hasVideo { items.append(app.store.videoURL(for: recording.id)) }
+        if hasTrack { items.append(app.store.trackURL(for: recording.id)) }
         if hasMotion { items.append(app.store.motionURL(for: recording.id)) }
         return items
+    }
+
+    /// What the "share everything" row is actually offering.
+    ///
+    /// It used to promise a video and a track unconditionally, which was
+    /// already wrong for a drive whose footage had been freed and is wrong
+    /// again for one that never filmed, or never kept a track.
+    static func shareAllLabel(video: Bool, track: Bool, motion: Bool) -> String {
+        let parts = [
+            video ? "video" : nil,
+            track ? "track" : nil,
+            motion ? "motion" : nil,
+        ].compactMap { $0 }
+
+        switch parts.count {
+        case 0: return "Nothing to share"
+        case 1: return "Share \(parts[0])"
+        default:
+            return "Share " + parts.dropLast().joined(separator: ", ")
+                + " and " + parts[parts.count - 1]
+        }
     }
 
     /// Ids belonging to CSV assets, so the sightings list can show only the
@@ -427,9 +458,14 @@ struct RecordingDetailView: View {
                 .aspectRatio(videoAspect, contentMode: .fit)
                 .frame(maxWidth: .infinity, maxHeight: Self.maxVideoHeight)
                 .overlay {
-                    Label("Video unavailable", systemImage: "film.slash")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Label(
+                        recording.recordedVideo
+                            ? "Video unavailable"
+                            : "Recorded without video",
+                        systemImage: "video.slash"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
         }
     }
@@ -707,6 +743,15 @@ struct RecordingDetailView: View {
             .font(.caption)
             .foregroundStyle(.secondary)
 
+            // A drive that kept neither stream has nothing below this, and a
+            // heading over an empty space reads as a view that failed to
+            // load rather than one with nothing to offer.
+            if shareItems.isEmpty, geoJSONURL == nil {
+                Text("This drive kept neither video nor a track, so there is nothing to export.")
+                    .font(.caption)
+                    .foregroundStyle(Color.ssossWarning)
+            }
+
             if hasVideo {
                 ShareLink(item: app.store.videoURL(for: recording.id)) {
                     Label("Share video (.mov)", systemImage: "film")
@@ -714,9 +759,14 @@ struct RecordingDetailView: View {
                 }
                 Divider()
             }
-            ShareLink(item: app.store.trackURL(for: recording.id)) {
-                Label("Share track (.gpx)", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+            if hasTrack {
+                ShareLink(item: app.store.trackURL(for: recording.id)) {
+                    Label(
+                        "Share track (.gpx)",
+                        systemImage: "point.topleft.down.to.point.bottomright.curvepath"
+                    )
                     .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             if hasMotion {
                 Divider()
@@ -732,17 +782,51 @@ struct RecordingDetailView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            Divider()
-            ShareLink(items: shareItems) {
-                Label(
-                    hasMotion ? "Share video, track and motion" : "Share video and track",
-                    systemImage: "square.and.arrow.up.on.square"
-                )
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if shareItems.count > 1 {
+                Divider()
+                ShareLink(items: shareItems) {
+                    Label(
+                        Self.shareAllLabel(
+                            video: hasVideo, track: hasTrack, motion: hasMotion
+                        ),
+                        systemImage: "square.and.arrow.up.on.square"
+                    )
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
+    }
+
+    /// Why this drive cannot be processed, in its own terms.
+    ///
+    /// Four different situations, and telling them apart matters: one lost
+    /// something to free space, one was never asked to record it, and what
+    /// survives — or whether anything can be done about it — differs each
+    /// time.
+    private var unprocessableReason: String {
+        if !hasVideo, !hasTrack {
+            return "This drive has neither video nor a GPS track, so there is nothing "
+                + "to process."
+        }
+        if !hasVideo {
+            return recording.recordedVideo
+                ? "The video was deleted to free space, so this drive cannot be "
+                    + "processed again. Its photos and findings are unaffected."
+                : "This drive was recorded as GPS only, so there are no frames to find "
+                    + "sight distances in. Its track, marks and coverage are unaffected."
+        }
+        return recording.recordedTrack
+            ? "This drive has no GPS track — location was unavailable while it ran — so "
+                + "there is nothing to place its frames against. The video is intact."
+            : "This drive was recorded as video only, so there is no track to place its "
+                + "frames against. The video is intact and can be shared or watched."
+    }
+
+    private var unprocessableSymbol: String {
+        if !hasVideo { return "video.slash" }
+        return "location.slash"
     }
 
     private var statistics: some View {
@@ -818,17 +902,14 @@ struct RecordingDetailView: View {
                 (!app.sources.hasAnySource && !hasMotion)
                     || app.processing.isProcessing
                     || !hasVideo
+                    || !hasTrack
             )
 
-            if !hasVideo {
-                Label(
-                    "The video was deleted to free space, so this drive cannot be "
-                        + "processed again. Its photos and findings are unaffected.",
-                    systemImage: "film.slash"
-                )
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if !hasVideo || !hasTrack {
+                Label(unprocessableReason, systemImage: unprocessableSymbol)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             // What it will actually run against, rather than what it ran against
@@ -1437,6 +1518,8 @@ struct TrackMap: View {
 
 struct VideoThumbnail: View {
     let url: URL
+    /// Shown when there is no frame to show.
+    var placeholder: String = "film"
     @State private var image: UIImage?
 
     var body: some View {
@@ -1447,7 +1530,7 @@ struct VideoThumbnail: View {
                 Rectangle()
                     .fill(Color(.tertiarySystemFill))
                     .overlay {
-                        Image(systemName: "film").foregroundStyle(.tertiary)
+                        Image(systemName: placeholder).foregroundStyle(.tertiary)
                     }
             }
         }

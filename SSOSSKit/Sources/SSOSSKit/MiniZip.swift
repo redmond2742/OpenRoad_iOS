@@ -71,10 +71,16 @@ public struct MiniZip: Sendable {
         self.data = data
         self.entries = try Self.readCentralDirectory(data)
 
+        // Keyed in lower case. Zip member names are case sensitive, but the
+        // tools that write these archives are not consistent about it —
+        // `Patterns.txt` and `patterns.txt` are the same table from two
+        // exporters — and a feed that fails to load over a capital letter
+        // fails in a way nobody can diagnose from the app.
         var index: [String: Entry] = [:]
         for entry in entries where !entry.isDirectory {
             // First wins, so a top-level file beats a nested duplicate.
-            if index[entry.name] == nil { index[entry.name] = entry }
+            let key = entry.name.lowercased()
+            if index[key] == nil { index[key] = entry }
         }
         self.byName = index
     }
@@ -86,7 +92,7 @@ public struct MiniZip: Sendable {
     // MARK: - Lookup
 
     public func contains(_ name: String) -> Bool {
-        byName[name] != nil
+        byName[name.lowercased()] != nil
     }
 
     public var names: [String] {
@@ -95,7 +101,7 @@ public struct MiniZip: Sendable {
 
     /// The decompressed contents of a feed member, by basename.
     public func data(named name: String) throws -> Data? {
-        guard let entry = byName[name] else { return nil }
+        guard let entry = byName[name.lowercased()] else { return nil }
         return try read(entry)
     }
 

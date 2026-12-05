@@ -194,6 +194,55 @@ public enum Geo {
         return 2 * sqrt(abs(s * (s - a) * (s - b) * (s - c))) / a
     }
 
+    /// Signed distance in feet from `p1` towards `p2` at which `point`
+    /// projects onto that line.
+    ///
+    /// Negative when `point` lies behind `p1`, and greater than the segment
+    /// length when it lies beyond `p2` — the value is deliberately unclamped,
+    /// because a caller walking a polyline needs to know a point overshot a
+    /// segment before it can decide which segment the point really belongs to.
+    ///
+    /// This is the piece `perpendicularDistanceFeet` cannot give: that returns
+    /// how far off the line a point is, this returns how far *along* it. A time
+    /// space diagram needs the second one, because its vertical axis is
+    /// distance travelled down a corridor.
+    ///
+    /// The law of cosines on the triangle with sides a = |p1 p2|,
+    /// b = |p1 point|, c = |p2 point|: the projection of b onto a is
+    /// `(a² + b² − c²) / 2a`. Returns 0 for a zero-length line, matching how
+    /// `perpendicularDistanceFeet` signals the same case.
+    public static func alongTrackFeet(
+        _ p1: GeoPoint, _ p2: GeoPoint, _ point: GeoPoint
+    ) -> Double {
+        let a = geodesicFeet(p1.latitude, p1.longitude, p2.latitude, p2.longitude)
+        guard a > 0 else { return 0 }
+
+        let b = geodesicFeet(p1.latitude, p1.longitude, point.latitude, point.longitude)
+        let c = geodesicFeet(p2.latitude, p2.longitude, point.latitude, point.longitude)
+
+        return (a * a + b * b - c * c) / (2 * a)
+    }
+
+    /// Distance in feet from `point` to the infinite line through p1-p2,
+    /// derived from the same triangle as `alongTrackFeet`.
+    ///
+    /// Unsigned, and consistent with `alongTrackFeet` by construction — the two
+    /// are the legs of one right triangle, so `along² + cross² == b²`. Prefer
+    /// this over `perpendicularDistanceFeet` when both numbers are wanted,
+    /// since it costs three distance calls instead of six.
+    public static func crossTrackFeet(
+        _ p1: GeoPoint, _ p2: GeoPoint, _ point: GeoPoint
+    ) -> Double {
+        let a = geodesicFeet(p1.latitude, p1.longitude, p2.latitude, p2.longitude)
+        let b = geodesicFeet(p1.latitude, p1.longitude, point.latitude, point.longitude)
+        guard a > 0 else { return b }
+
+        let along = alongTrackFeet(p1, p2, point)
+        // Clamped at zero: floating point can make this a hair negative for a
+        // point sitting exactly on the line.
+        return sqrt(max(0, b * b - along * along))
+    }
+
     /// The point `meters` away from `origin` along `bearingDegrees`.
     ///
     /// Spherical, not ellipsoidal: this positions map markers a few tens of

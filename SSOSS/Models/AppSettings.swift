@@ -30,6 +30,36 @@ enum ProcessingMode: String, CaseIterable, Identifiable, Codable {
 
 /// Capture resolution. Higher is better for reading a signal head at distance,
 /// at the cost of storage.
+/// What fills the Record screen behind the controls.
+///
+/// The camera, the time space diagram, or the map — any of the three can be
+/// the thing you are looking at, with the other two available as floating
+/// windows. The capture session runs regardless of which is on top: recording
+/// does not depend on the preview being visible.
+enum RecordSurface: String, CaseIterable, Identifiable, Codable {
+    case camera
+    case diagram
+    case map
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .camera: "Camera"
+        case .diagram: "Time-space diagram"
+        case .map: "Map"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .camera: "camera"
+        case .diagram: "chart.xyaxis.line"
+        case .map: "map"
+        }
+    }
+}
+
 enum CaptureQuality: String, CaseIterable, Identifiable, Codable {
     case hd1080
     case uhd4k
@@ -155,6 +185,33 @@ struct AppSettings: Codable, Equatable {
     var captureQuality: CaptureQuality = .hd1080
     var frameRate: CaptureFrameRate = .fps60
 
+    /// Whether a drive films anything at all.
+    ///
+    /// Off is GPS only: the track, the marks and the time space diagram, with
+    /// the camera neither previewed nor started — so no preview is drawn, no
+    /// camera permission is asked for, and no `video.mov` is written. Checking
+    /// signal coordination needs none of it; the trace against the bands is
+    /// the whole answer, and an hour of 4K to delete afterwards is most of
+    /// what a drive costs.
+    ///
+    /// Set from the Record screen rather than from Settings, for the reason
+    /// `showRecordMap` gives below: it is decided at the kerb, one drive at a
+    /// time. On by default, because the sight-distance work the app is named
+    /// for cannot happen without frames.
+    var recordsVideo: Bool = true
+
+    /// Whether a drive keeps its GPS track.
+    ///
+    /// Off leaves a drive with footage and nothing else — a dashcam run. It
+    /// does not stop the location updates themselves: those are what keep the
+    /// app alive behind a locked screen, and they feed the speed and distance
+    /// readouts either way. It decides only whether `track.gpx` is written.
+    ///
+    /// On by default, and the more consequential of the two switches: the
+    /// track is what every later pass is built on, so a drive without one can
+    /// never be processed, however good its video.
+    var recordsTrack: Bool = true
+
     /// Float a small map over the camera preview showing where you are and the
     /// signals around you, whether or not guidance is running.
     ///
@@ -224,6 +281,31 @@ struct AppSettings: Codable, Equatable {
     /// because a size chosen once should not have to be chosen again.
     var recordMapScale: Double = 1
 
+    /// Sizes of the floating panels on the time space diagram, kept so a panel
+    /// sized once stays that size across launches.
+    var corridorVideoScale: Double = 1
+    var corridorMapScale: Double = 1
+
+    /// What the Record screen shows full-bleed. The other two surfaces are
+    /// available as windows over it.
+    var recordSurface: RecordSurface = .camera
+    /// Whether the time space diagram is drawn as a window on the Record
+    /// screen. Off by default: it is worth nothing until a corridor exists.
+    var recordShowsDiagram: Bool = false
+    /// Whether the camera is drawn as a window when it is not the main view.
+    /// On by default, because losing sight of what is being filmed while
+    /// filming it is the one thing nobody wants.
+    var recordShowsCamera: Bool = true
+    var recordDiagramScale: Double = 1
+    var recordCameraScale: Double = 1
+
+    /// Seconds across the live diagram, set by pinching it.
+    ///
+    /// Four minutes by default: long enough to hold two or three signals'
+    /// worth of cycle at a typical corridor spacing, short enough that the
+    /// trace's slope still reads as speed.
+    var recordDiagramSpanSeconds: Double = 240
+
     /// Which layers the Map draws. Persisted so the choice survives a relaunch.
     var mapLayers: Set<MapLayer> = MapLayer.defaultEnabled
 
@@ -282,6 +364,10 @@ struct AppSettings: Codable, Equatable {
             CaptureQuality.self, forKey: .captureQuality) ?? defaults.captureQuality
         frameRate = try container.decodeIfPresent(
             CaptureFrameRate.self, forKey: .frameRate) ?? defaults.frameRate
+        recordsVideo = try container.decodeIfPresent(
+            Bool.self, forKey: .recordsVideo) ?? defaults.recordsVideo
+        recordsTrack = try container.decodeIfPresent(
+            Bool.self, forKey: .recordsTrack) ?? defaults.recordsTrack
         showRecordMap = try container.decodeIfPresent(
             Bool.self, forKey: .showRecordMap) ?? defaults.showRecordMap
         recordMotion = try container.decodeIfPresent(
@@ -317,6 +403,23 @@ struct AppSettings: Codable, Equatable {
         Self.reconcileMapLayers(&mapLayers, from: &mapLayersVersion)
         recordMapScale = try container.decodeIfPresent(
             Double.self, forKey: .recordMapScale) ?? defaults.recordMapScale
+        corridorVideoScale = try container.decodeIfPresent(
+            Double.self, forKey: .corridorVideoScale) ?? defaults.corridorVideoScale
+        corridorMapScale = try container.decodeIfPresent(
+            Double.self, forKey: .corridorMapScale) ?? defaults.corridorMapScale
+        recordSurface = try container.decodeIfPresent(
+            RecordSurface.self, forKey: .recordSurface) ?? defaults.recordSurface
+        recordShowsDiagram = try container.decodeIfPresent(
+            Bool.self, forKey: .recordShowsDiagram) ?? defaults.recordShowsDiagram
+        recordShowsCamera = try container.decodeIfPresent(
+            Bool.self, forKey: .recordShowsCamera) ?? defaults.recordShowsCamera
+        recordDiagramScale = try container.decodeIfPresent(
+            Double.self, forKey: .recordDiagramScale) ?? defaults.recordDiagramScale
+        recordCameraScale = try container.decodeIfPresent(
+            Double.self, forKey: .recordCameraScale) ?? defaults.recordCameraScale
+        recordDiagramSpanSeconds = try container.decodeIfPresent(
+            Double.self, forKey: .recordDiagramSpanSeconds)
+            ?? defaults.recordDiagramSpanSeconds
         extraSignalDistancesFeet = try container.decodeIfPresent(
             Set<Double>.self, forKey: .extraSignalDistancesFeet)
             ?? defaults.extraSignalDistancesFeet
