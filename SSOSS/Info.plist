@@ -21,15 +21,37 @@
 		<string>location</string>
 	</array>
 
+	<!-- Not `gps`: that would keep the app off every Wi-Fi-only iPad, which
+	     has no GNSS receiver, and those are what App Review and most people
+	     reviewing a drive will have. A Wi-Fi iPad still has location
+	     services — a coarse fix from nearby networks — so it can browse,
+	     review and process drives, and the Record screen's GPS readout turns
+	     to the warning colour when the fix is too coarse to survey with.
+	     Recording a real drive still wants a phone or a cellular iPad.
+	     The App Store does not let an update add a requirement that would
+	     drop devices it already installs on, so `gps` cannot come back later. -->
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
 		<string>video-camera</string>
-		<string>gps</string>
+		<string>location-services</string>
 	</array>
 
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<!-- All four on iPad. An iPad sits in a stand or a case either way up, and
+	     an app that takes part in Split View and Stage Manager is expected to
+	     support every orientation. The iPhone list above stays as it was:
+	     Face ID phones do not rotate upside down. CaptureService already maps
+	     portrait-upside-down to a 270° capture angle, so the file comes out
+	     upright that way round too. -->
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>

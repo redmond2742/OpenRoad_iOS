@@ -89,8 +89,10 @@ struct ReviewView: View {
         }
     }
 
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
-    private var isLandscape: Bool { verticalSizeClass == .compact }
+    /// Measured, not inferred from the size class — which reports regular
+    /// height in both orientations on an iPad, and so never said landscape.
+    @Environment(\.screenLayout) private var layout
+    private var isLandscape: Bool { layout.isLandscape }
 
     var body: some View {
         NavigationStack {
@@ -116,7 +118,7 @@ struct ReviewView: View {
                             verticalActions
                             Spacer(minLength: 0)
                         }
-                        .frame(width: 200)
+                        .frame(width: 200 * layout.panelScale)
                     }
                     .padding(16)
                 } else {

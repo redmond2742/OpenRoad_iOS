@@ -41,10 +41,27 @@ struct RecordView: View {
     @State private var isFilming = false
     @State private var isTracking = true
 
-    /// Compact height is landscape on every iPhone, which is the case that
-    /// matters here — a phone in a windscreen mount.
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
-    private var isLandscape: Bool { verticalSizeClass == .compact }
+    /// Measured, not inferred from the size class.
+    ///
+    /// It used to ask whether the height was compact, which is true of every
+    /// sideways iPhone and of no iPad at all — a full-screen iPad is regular
+    /// in both directions, so turning one sideways kept the portrait chrome
+    /// and the telemetry rail never appeared.
+    @Environment(\.screenLayout) private var layout
+    private var isLandscape: Bool { layout.isLandscape }
+
+    /// How much larger than a phone to draw this screen's chrome. Exactly 1
+    /// on every iPhone, so nothing there has moved.
+    private var s: CGFloat { layout.scale }
+
+    /// The portrait chrome's real heights, measured once drawn.
+    ///
+    /// The diagram is inset to clear them. These used to be constants matched
+    /// by eye to a phone; on an iPad the text is a size larger and the
+    /// constants were simply wrong. Seeded with the old values so the first
+    /// frame, before anything is measured, looks exactly as it did.
+    @State private var telemetryHeight: CGFloat = 62
+    @State private var bottomChromeHeight: CGFloat = 136
 
     private let ticker = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
 
@@ -138,16 +155,38 @@ struct RecordView: View {
         }
     }
 
+    // MARK: - Type
+
+    // A text style one step up rather than the same style multiplied: the
+    // readouts stay Dynamic Type, so somebody who has set a larger size still
+    // gets it, and an iPad gets type sized for being read from further away.
+    private var readoutFont: Font {
+        .system(layout.isRoomy ? .title : .title3, design: .rounded, weight: .semibold)
+    }
+    private var labelFont: Font { layout.isRoomy ? .footnote : .caption2 }
+    private var captionFont: Font { layout.isRoomy ? .callout : .caption }
+    private var switchIconFont: Font { layout.isRoomy ? .title : .title3 }
+
+    /// The landscape rail and control column, scaled together so the record
+    /// button keeps the same margin either side of it on any device.
+    private var railWidth: CGFloat { 104 * s }
+    private var columnWidth: CGFloat { 148 * s }
+
     // MARK: - Chrome
 
     /// Telemetry across the top, controls along the bottom.
     private var portraitChrome: some View {
         VStack(spacing: 0) {
             telemetryBar
-            topOverlays(horizontal: 12, top: 12)
+                .onSizeChange { telemetryHeight = $0.height }
+            topOverlays(horizontal: 12 * s, top: 12 * s)
             Spacer()
-            if !app.sources.hasAnySource { noFeedBanner }
-            controls
+            VStack(spacing: 0) {
+                if let message = cameraInterruptionMessage { banner(message, symbol: "video.slash") }
+                if !app.sources.hasAnySource { noFeedBanner }
+                controls
+            }
+            .onSizeChange { bottomChromeHeight = $0.height }
         }
     }
 
@@ -160,14 +199,18 @@ struct RecordView: View {
             VStack(spacing: 0) {
                 // Horizontal inset is zero because the enclosing stack already
                 // insets by 12; this row only adds the gap above.
-                topOverlays(horizontal: 0, top: 10)
+                topOverlays(horizontal: 0, top: 10 * s)
                 Spacer()
+                if let message = cameraInterruptionMessage {
+                    banner(message, symbol: "video.slash")
+                        .frame(maxWidth: 440 * layout.panelScale)
+                }
                 if !app.sources.hasAnySource {
                     noFeedBanner
-                        .frame(maxWidth: 440)
+                        .frame(maxWidth: 440 * layout.panelScale)
                 }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 12 * s)
 
             controlsColumn
         }
@@ -231,7 +274,7 @@ struct RecordView: View {
             divider
             batteryReadout
         }
-        .padding(.vertical, 10)
+        .padding(.vertical, 10 * s)
         .background(.ultraThinMaterial)
     }
 
@@ -247,23 +290,23 @@ struct RecordView: View {
     }
 
     private var divider: some View {
-        Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1, height: 28)
+        Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1, height: 28 * s)
     }
 
     private func readout(
         title: String, value: String, unit: String? = nil, tint: Color = .primary
     ) -> some View {
-        VStack(spacing: 2) {
+        VStack(spacing: 2 * s) {
             Text(title)
-                .font(.caption2)
+                .font(labelFont)
                 .foregroundStyle(.secondary)
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 2 * s) {
                 Text(value)
-                    .font(.system(.title3, design: .rounded, weight: .semibold))
+                    .font(readoutFont)
                     .foregroundStyle(tint)
                     .contentTransition(.numericText())
                 if let unit {
-                    Text(unit).font(.caption2).foregroundStyle(.secondary)
+                    Text(unit).font(labelFont).foregroundStyle(.secondary)
                 }
             }
         }
@@ -272,7 +315,7 @@ struct RecordView: View {
 
     /// The landscape equivalent of the telemetry bar, down the leading edge.
     private var telemetryRail: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 14 * s) {
             readout(
                 title: "Time",
                 value: isDriving ? Self.duration(elapsed) : "—"
@@ -294,8 +337,8 @@ struct RecordView: View {
             // so this belongs on the rail as much as on the bar.
             batteryReadout
         }
-        .padding(.vertical, 14)
-        .frame(width: 104)
+        .padding(.vertical, 14 * s)
+        .frame(width: railWidth)
         .frame(maxHeight: .infinity)
         .background(.ultraThinMaterial)
     }
@@ -352,17 +395,17 @@ struct RecordView: View {
             // it is said here, in the place already being glanced at, rather
             // than left to the menu that set it.
             Label(captureHeadline, systemImage: captureSymbol)
-                .font(.caption2.weight(.medium))
+                .font(labelFont.weight(.medium))
 
             Text(captureDetail)
-                .font(.caption2.monospacedDigit())
+                .font(labelFont.monospacedDigit())
                 .foregroundStyle(.white.opacity(0.75))
         }
         .foregroundStyle(.white)
         .lineLimit(1)
         .minimumScaleFactor(0.75)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
+        .padding(.horizontal, 10 * s)
+        .padding(.vertical, 5 * s)
         .background(.black.opacity(0.45), in: Capsule())
     }
 
@@ -415,18 +458,52 @@ struct RecordView: View {
 
     // MARK: - Banners
 
+    /// Why the camera has stopped, in terms of what to do about it.
+    ///
+    /// Only while the drive wants video: a GPS-only drive never started the
+    /// camera, so there is nothing to have been interrupted.
+    private var cameraInterruptionMessage: String? {
+        guard app.settings.recordsVideo, let interruption = app.capture.interruption else {
+            return nil
+        }
+        let track = isDriving && isTracking ? " The GPS track is still recording." : ""
+        switch interruption {
+        case .multitasking:
+            return "Camera paused. iPadOS lends the camera only to an app that has the "
+                + "screen to itself — return OpenRoad to full screen to resume filming."
+                + track
+        case .otherApp:
+            return "Camera paused while another app is using it." + track
+        case .systemPressure:
+            return "Camera paused because the device is too hot to film. Let it cool, "
+                + "out of direct sun." + track
+        case .other:
+            return "Camera paused." + track
+        }
+    }
+
+    /// The shared shape of a notice above the controls.
+    private func banner(_ message: String, symbol: String) -> some View {
+        Label(message, systemImage: symbol)
+            .font(layout.isRoomy ? .callout : .footnote)
+            .padding(12 * s)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            // Edge to edge on a phone, where that is a comfortable line. On an
+            // iPad edge to edge is sixteen hundred points: a sentence the eye
+            // has to track across the whole screen, and a slab of material
+            // over the picture for no reason.
+            .frame(maxWidth: layout.isRoomy ? 680 : .infinity)
+            .padding(.horizontal, 16 * s)
+            .padding(.bottom, 12 * s)
+    }
+
     private var noFeedBanner: some View {
-        Label(
+        banner(
             "No GTSS feed loaded. You can still record — add a feed in Settings to process.",
-            systemImage: "exclamationmark.triangle.fill"
+            symbol: "exclamationmark.triangle.fill"
         )
-        .font(.footnote)
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .padding(.horizontal, 16)
-        .padding(.bottom, 12)
     }
 
     /// Nothing at all would be recorded, so this is the same kind of stop the
@@ -474,40 +551,42 @@ struct RecordView: View {
     // MARK: - Controls
 
     private var controls: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 12 * s) {
             formatBadge
-            HStack(spacing: 24) {
+            HStack(spacing: 24 * s) {
                 viewMenu
                 recordButton
                 photoTapButton
             }
             statusCaption
         }
-        .padding(.bottom, 28)
+        .padding(.bottom, 28 * s)
     }
 
     /// The same controls stacked against the trailing edge, where a thumb
     /// reaches them when the phone is held sideways.
     private var controlsColumn: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 10 * s) {
             formatBadge
             recordButton
             statusCaption
             // Under the record button rather than beside it: the column is
-            // 148 points wide and a switch either side of a 76-point button
-            // would either overflow it or push the record button off centre.
-            HStack(spacing: 12) {
+            // 148 points wide on a phone and a switch either side of a
+            // 76-point button would either overflow it or push the record
+            // button off centre. Everything here scales together, so the
+            // same holds on an iPad.
+            HStack(spacing: 12 * s) {
                 viewMenu
                 photoTapButton
             }
         }
-        .padding(.horizontal, 12)
-        .frame(width: 148)
+        .padding(.horizontal, 12 * s)
+        .frame(width: columnWidth)
         .frame(maxHeight: .infinity)
         .background(.ultraThinMaterial)
     }
 
-    private static let switchSize: CGFloat = 48
+    private var switchSize: CGFloat { 48 * s }
 
     /// One switch for every map over the preview.
     ///
@@ -582,9 +661,9 @@ struct RecordView: View {
             }
         } label: {
             Image(systemName: menuSymbol)
-                .font(.title3)
+                .font(switchIconFont)
                 .foregroundStyle(Color.ssossBlue)
-                .frame(width: Self.switchSize, height: Self.switchSize)
+                .frame(width: switchSize, height: switchSize)
                 .background(.black.opacity(0.45), in: Circle())
         }
         .accessibilityLabel(
@@ -693,12 +772,15 @@ struct RecordView: View {
     /// Room for the chrome that the primary surface is drawn beneath.
     ///
     /// The telemetry bar and controls are a layer above this one, so anything
-    /// that has to stay legible has to be told where they are. The numbers
-    /// match `telemetryRail`'s 104-point width and `controlsColumn`'s 148.
+    /// that has to stay legible has to be told where they are. Landscape uses
+    /// the rail and column widths, which are exact because this screen sets
+    /// them; portrait uses the bar and control heights as measured, because
+    /// those depend on text and so cannot be known in advance. Both used to be
+    /// constants matched to a phone by eye.
     private var chromeInsets: EdgeInsets {
         isLandscape
-            ? EdgeInsets(top: 6, leading: 104, bottom: 6, trailing: 148)
-            : EdgeInsets(top: 62, leading: 0, bottom: 136, trailing: 0)
+            ? EdgeInsets(top: 6 * s, leading: railWidth, bottom: 6 * s, trailing: columnWidth)
+            : EdgeInsets(top: telemetryHeight, leading: 0, bottom: bottomChromeHeight, trailing: 0)
     }
 
     /// The surfaces that are not the main one, as cards you can move, resize
@@ -708,12 +790,12 @@ struct RecordView: View {
             if app.settings.recordShowsDiagram, shownSurface != .diagram {
                 FloatingPanel(
                     scale: $app.settings.recordDiagramScale,
-                    baseWidth: 215,
+                    baseWidth: 215 * s,
                     onFlip: { app.settings.recordSurface = .diagram },
                     onClose: { app.settings.recordShowsDiagram = false }
                 ) {
                     LiveTSDView(now: tickNow, isCompact: true)
-                        .frame(height: 130)
+                        .frame(height: 130 * s)
                 }
             }
 
@@ -723,7 +805,7 @@ struct RecordView: View {
                shownSurface != .camera {
                 FloatingPanel(
                     scale: $app.settings.recordCameraScale,
-                    baseWidth: 150,
+                    baseWidth: 150 * s,
                     onFlip: { app.settings.recordSurface = .camera },
                     onClose: { app.settings.recordShowsCamera = false }
                 ) {
@@ -731,7 +813,7 @@ struct RecordView: View {
                         session: app.capture.session,
                         rotationAngle: app.capture.previewRotationAngle
                     )
-                    .frame(height: 100)
+                    .frame(height: 100 * s)
                     .allowsHitTesting(false)
                 }
             }
@@ -741,7 +823,7 @@ struct RecordView: View {
         // this is the one part of the screen nothing else claims. Dragging
         // moves them from here.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-        .padding(.trailing, 12)
+        .padding(.trailing, 12 * s)
     }
 
     /// Photo-Tap: turn the whole picture into a marker button.
@@ -756,11 +838,11 @@ struct RecordView: View {
         } label: {
             ZStack(alignment: .topTrailing) {
                 Image(systemName: app.settings.photoTap ? "hand.tap.fill" : "hand.tap")
-                    .font(.title3)
+                    .font(switchIconFont)
                     .foregroundStyle(
                         app.settings.photoTap ? Color.ssossWarning : .white
                     )
-                    .frame(width: Self.switchSize, height: Self.switchSize)
+                    .frame(width: switchSize, height: switchSize)
                     .background(.black.opacity(0.45), in: Circle())
 
                 // The count, on the switch itself. While driving there is
@@ -773,7 +855,7 @@ struct RecordView: View {
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1)
                         .background(Color.ssossWarning, in: Capsule())
-                        .offset(x: 4, y: -2)
+                        .offset(x: 4 * s, y: -2 * s)
                 }
             }
         }
@@ -829,17 +911,17 @@ struct RecordView: View {
                 // left the button with no outer edge at all.
                 Circle()
                     .fill(.black.opacity(0.55))
-                    .frame(width: 76, height: 76)
+                    .frame(width: 76 * s, height: 76 * s)
                 Circle()
-                    .strokeBorder(.black, lineWidth: 4)
-                    .frame(width: 76, height: 76)
+                    .strokeBorder(.black, lineWidth: 4 * s)
+                    .frame(width: 76 * s, height: 76 * s)
                 RoundedRectangle(
-                    cornerRadius: isDriving ? 6 : 30, style: .continuous
+                    cornerRadius: (isDriving ? 6 : 30) * s, style: .continuous
                 )
                 .fill(.red)
                 .frame(
-                    width: isDriving ? 30 : 60,
-                    height: isDriving ? 30 : 60
+                    width: (isDriving ? 30 : 60) * s,
+                    height: (isDriving ? 30 : 60) * s
                 )
             }
         }
@@ -866,7 +948,7 @@ struct RecordView: View {
     // is light — a shadow keeps the caption readable either way.
     private var statusCaption: some View {
         Text(caption)
-            .font(.caption)
+            .font(captionFont)
             .foregroundStyle(.white.opacity(0.9))
             .shadow(color: .black.opacity(0.6), radius: 3, y: 1)
             .lineLimit(1)
@@ -1106,9 +1188,18 @@ struct SignalMapOverlay: View {
     /// The upper bound is what still fits the narrowest phone this runs on —
     /// 1.8× is 342 points against the 375 of an SE, leaving the card its
     /// margins. Beyond that it hangs off both edges of the screen.
+    ///
+    /// Both base sizes are multiplied by the screen's own scale, so the pinch
+    /// range means the same thing everywhere: 1× is a corner glance on a
+    /// phone and a corner glance on an iPad, rather than a postage stamp on
+    /// the larger screen. The pinch committed in settings is a multiple of
+    /// that, so a size chosen on one device carries over sensibly to the
+    /// other.
     private static let baseWidth: CGFloat = 190
     private static let baseMapHeight: CGFloat = 108
     private static let scaleRange: ClosedRange<Double> = 0.7...1.8
+
+    @Environment(\.screenLayout) private var layout
 
     /// How far around the vehicle to draw. Half a mile is a block or two at
     /// speed — far enough to see one coming, near enough that the dots are not
@@ -1155,10 +1246,10 @@ struct SignalMapOverlay: View {
             // The span stays fixed as the card grows, so a bigger card is the
             // same half-mile drawn bigger rather than more ground at the same
             // size. Making it bigger is a request to see it better.
-            .frame(height: Self.baseMapHeight * scale)
+            .frame(height: Self.baseMapHeight * layout.scale * scale)
         }
         .padding(10)
-        .frame(width: Self.baseWidth * scale)
+        .frame(width: Self.baseWidth * layout.scale * scale)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay {
             // The whole warning is this border. A driver has no attention to
