@@ -27,6 +27,36 @@ final class CaptureService: NSObject, ObservableObject {
         case unknown, granted, denied
     }
 
+    /// Why the camera has stopped delivering frames, while it has.
+    ///
+    /// The one that matters is iPad multitasking: iPadOS gives the camera to
+    /// an app only while it has the screen to itself, so dragging OpenRoad
+    /// into Split View or Slide Over stops the camera without stopping the
+    /// app. Without this the preview simply froze, which looks like a crash,
+    /// and the GPS track carrying on underneath it was invisible.
+    enum Interruption: Equatable {
+        /// Split View, Slide Over, or a Stage Manager window sharing the screen.
+        case multitasking
+        /// Another app — a video call, the Camera app — has the lens.
+        case otherApp
+        /// The device is too hot, or otherwise under pressure, to film.
+        case systemPressure
+        case other
+
+        init(reason: AVCaptureSession.InterruptionReason?) {
+            switch reason {
+            case .videoDeviceNotAvailableWithMultipleForegroundApps: self = .multitasking
+            case .videoDeviceInUseByAnotherClient, .audioDeviceInUseByAnotherClient:
+                self = .otherApp
+            case .videoDeviceNotAvailableDueToSystemPressure: self = .systemPressure
+            default: self = .other
+            }
+        }
+    }
+
+    @Published private(set) var interruption: Interruption?
+    private var interruptionObservers: [NSObjectProtocol] = []
+
     let session = AVCaptureSession()
 
     /// The angle that keeps the horizon level on screen, and the angle the next
@@ -85,6 +115,38 @@ final class CaptureService: NSObject, ObservableObject {
     private(set) var videoStartWallClock: Date?
     private var stopContinuation: CheckedContinuation<URL?, Never>?
     private var currentURL: URL?
+
+    override init() {
+        super.init()
+        observeInterruptions()
+    }
+
+    /// Watch for the camera being taken away and given back.
+    ///
+    /// The session resumes by itself when the interruption ends — returning
+    /// to full screen is enough — so this only has to say what is happening
+    /// in the meantime. A recording in progress does not restart: its movie
+    /// was finalised when the frames stopped, and because it is fragmented it
+    /// plays up to that moment. The drive itself carries on.
+    private func observeInterruptions() {
+        let center = NotificationCenter.default
+        interruptionObservers = [
+            center.addObserver(
+                forName: AVCaptureSession.wasInterruptedNotification,
+                object: session, queue: .main
+            ) { [weak self] notification in
+                let raw = notification.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int
+                let reason = raw.flatMap(AVCaptureSession.InterruptionReason.init(rawValue:))
+                MainActor.assumeIsolated { self?.interruption = Interruption(reason: reason) }
+            },
+            center.addObserver(
+                forName: AVCaptureSession.interruptionEndedNotification,
+                object: session, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.interruption = nil }
+            },
+        ]
+    }
 
     // MARK: - Permissions
 

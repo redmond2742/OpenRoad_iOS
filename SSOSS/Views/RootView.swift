@@ -66,6 +66,10 @@ struct RootView: View {
                 .tag(Tab.settings)
         }
         .tint(.ssossAccent)
+        // Measured once here, for every screen in every tab. They all fill the
+        // window, so this is the size each of them has — on a phone, on an
+        // iPad, and in an iPad window narrowed into Split View.
+        .measuresScreenLayout()
         .task {
             app.refreshPendingCounts()
             app.refreshCoverage()

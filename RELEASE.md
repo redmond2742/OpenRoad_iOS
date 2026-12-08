@@ -1,8 +1,9 @@
 # Releasing OpenRoad to TestFlight
 
-Written against the state of the repository on 4 December 2026. Everything in
-"Verified" was checked against the code or against Apple's own pages on that
-date; everything in "Outstanding" was not done.
+Written on 4 December 2026 and brought up to date on 7 December, when the app
+gained iPad support and this machine moved to Xcode 27. Everything in
+"Verified" was checked against the code or against Apple's own pages; everything
+in "Outstanding" was not done.
 
 ## Build requirements
 
@@ -10,31 +11,28 @@ Apple's [upcoming requirements](https://developer.apple.com/support/upcoming-req
 page states that **since 28 April 2026, apps uploaded to App Store Connect
 must be built with Xcode 26 or later, using the iOS 26 SDK**.
 
-This machine has **Xcode 16.4 (iOS SDK 18.5)**. An archive from it will be
-rejected at upload. Install Xcode 26 before archiving — nothing else here
-matters until that is done.
+This machine now has **Xcode 27.2**, which meets that requirement. The app
+builds clean against the iOS 27 SDK.
 
 The app's own deployment target is iOS 16.0, which is well inside the separate
 "must target iOS 13 or later" rule that came in on 9 September 2026. Building
 with a newer SDK does not raise the deployment target.
 
-### Expect a visual pass after the upgrade
+### The current design is not optional
 
-An app rebuilt against the iOS 26 SDK adopts that release's design
-automatically — materials, tab bars, toolbars and control shapes all change.
-The Record screen is the one to look at hardest, because its chrome is layered
-over a camera preview and sized by hand:
+An app built with the current SDK adopts the system design automatically —
+materials, toolbars, control shapes, and on iPad a tab bar that floats across
+the top of the screen instead of sitting along the bottom.
 
-- `telemetryBar` and `telemetryRail` use `.ultraThinMaterial`
-- `controlsColumn` is a fixed 148 points wide, and `chromeInsets` in
-  `RecordView` hard-codes 104/148/62/136 to clear it
-- the record button, the view menu and Photo-Tap are hand-drawn discs
+There is no longer a way to defer that. `UIDesignRequiresCompatibility` ran an
+app in the previous design for one cycle, but Apple's documentation says the
+system ignores it for anything built for iOS 27 or later, which is what this
+machine builds. The layout has to be right as it is.
 
-If the layout needs more time than the first TestFlight build allows,
-`UIDesignRequiresCompatibility` set to `YES` in `Info.plist` runs the app in
-the previous design for one release cycle. Apple's documentation calls it
-temporary and says the system ignores it once you build for iOS 27. Prefer
-fixing the layout; use the key only to unblock a build.
+The Record screen is the one to check on a device, because its chrome is drawn
+by hand over a camera preview. Its sizes are no longer fixed: they come from
+`ScreenLayout`, measured from the window, and the diagram's insets are measured
+from the chrome that is actually drawn rather than matched to a phone by eye.
 
 ## Verified
 
@@ -73,8 +71,20 @@ person typed in.
 always), motion and photo-library-add, and each says what the data is for and
 that it stays on the device.
 
-**Device family** is iPhone only (`TARGETED_DEVICE_FAMILY = 1`), and
-`UIRequiredDeviceCapabilities` is `video-camera` and `gps`.
+**Device family** is iPhone and iPad (`TARGETED_DEVICE_FAMILY = "1,2"`).
+iPad supports all four orientations; iPhone keeps its three, since Face ID
+phones do not rotate upside down.
+
+`UIRequiredDeviceCapabilities` is `video-camera` and `location-services`, not
+`gps`, so the app installs on Wi-Fi-only iPads as well as cellular ones. The
+iPad is mainly for reviewing and processing drives, and App Review often tests
+on a Wi-Fi iPad. Those have no GNSS receiver, only a coarse location from nearby
+networks, so a drive recorded on one has a rough track; the Record screen's GPS
+readout shows the warning colour when the fix is coarser than 65 feet.
+
+This cannot be tightened later. The App Store refuses an update that adds a
+required capability which would drop devices the app already installs on, so
+`gps` cannot go back on the list after the first release.
 
 ## Review risk, and what to say about it
 
@@ -144,7 +154,6 @@ paragraph once the demo material is decided:
 
 ## Outstanding
 
-- **Install Xcode 26.** Nothing can be uploaded until this is done.
 - **Apple Developer Program enrolment.** Not enrolled as of the last time this
   came up. Allow for the approval wait.
 - **Demo material.** A bundled sample drive was the preferred option; neither
@@ -152,10 +161,17 @@ paragraph once the demo material is decided:
   sees an app that does nothing.
 - **Version and build numbers.** Still `1.0` / `1`. The build number must rise
   with every upload.
-- **A device pass after the Xcode 26 upgrade**, especially the Record screen
-  in landscape, which has never been exercised on a real phone.
+- **A device pass on a phone and an iPad**, especially the Record screen in
+  landscape. In the simulator, iPad landscape was checked on 7 December: the
+  telemetry rail and control column appear, and rotating back restores portrait.
+  It has not been run on real hardware, where the camera preview sits behind the
+  chrome.
 - **Screenshots and the App Store Connect listing** (draft copy below) — required even for an
-  external TestFlight build's beta review.
+  external TestFlight build's beta review. Supporting iPad means iPad
+  screenshots as well as iPhone ones.
+- **Expect review on an iPad.** An app that declares iPad support can be
+  reviewed on one, so the notes for the reviewer should hold for both. The
+  sample drive or demo video covers this as long as it is not iPhone-specific.
 
 ## Uploading from Xcode
 
@@ -163,7 +179,7 @@ Bump `CURRENT_PROJECT_VERSION` before every upload after the first.
 
 For a single developer with a Mac this is the simplest route; no API keys or CI.
 
-1. Open `SSOSS.xcodeproj` in Xcode 26. Select the **OpenRoad** target >
+1. Open `SSOSS.xcodeproj` in Xcode 26 or later (27.2 here). Select the **OpenRoad** target >
    Signing & Capabilities and confirm the team.
 2. Choose **Any iOS Device (arm64)** as the run destination.
 3. **Product > Archive.**
@@ -192,6 +208,9 @@ repo.
 - **Screenshots:** iPhone 6.9" (1320 x 2868) or 6.5" (1284 x 2778), at least
   one, up to ten. Take them on a phone with a real drive loaded; check none
   shows a home address or a recognisable private location.
+- **iPad screenshots:** required now the app supports iPad. 13" (2064 x 2752
+  or 2048 x 2732), at least one. A landscape Record screen and a processed
+  drive in the Library show the iPad layout best.
 
 ## Listing copy (draft)
 

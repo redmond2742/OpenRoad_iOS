@@ -229,10 +229,14 @@ struct RecordingDetailView: View {
     /// Taken from the file, not assumed — see `setUpPlayer`.
     @State private var videoAspect: CGFloat = 16 / 9
 
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
-    private var isLandscape: Bool { verticalSizeClass == .compact }
+    /// Measured, not inferred from the size class — which reports regular
+    /// height in both orientations on an iPad, and so never said landscape.
+    @Environment(\.screenLayout) private var layout
+    private var isLandscape: Bool { layout.isLandscape }
 
-    private static let maxVideoHeight: CGFloat = 360
+    /// Bounded so a portrait recording cannot push everything else off a
+    /// phone, and scaled so the same bound is not a postage stamp on an iPad.
+    private var maxVideoHeight: CGFloat { 360 * layout.scale }
 
     private var current: Recording {
         app.store.recording(id: recording.id) ?? recording
@@ -324,7 +328,7 @@ struct RecordingDetailView: View {
                     exportSection
                 }
             }
-            .frame(width: 360)
+            .frame(width: 360 * layout.panelScale)
         }
         .padding(16)
     }
@@ -338,7 +342,7 @@ struct RecordingDetailView: View {
                 TrackMap(
                     track: track, sightings: sightings, playhead: playheadLocation
                 )
-                .frame(height: 240)
+                .frame(height: 240 * layout.scale)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                 statistics
@@ -450,13 +454,13 @@ struct RecordingDetailView: View {
                 // Bounded: a portrait recording is taller than it is wide, and
                 // unbounded it eats the whole screen and pushes the statistics
                 // and sightings out of reach.
-                .frame(maxWidth: .infinity, maxHeight: Self.maxVideoHeight)
+                .frame(maxWidth: .infinity, maxHeight: maxVideoHeight)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         } else {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Color(.tertiarySystemFill))
                 .aspectRatio(videoAspect, contentMode: .fit)
-                .frame(maxWidth: .infinity, maxHeight: Self.maxVideoHeight)
+                .frame(maxWidth: .infinity, maxHeight: maxVideoHeight)
                 .overlay {
                     Label(
                         recording.recordedVideo

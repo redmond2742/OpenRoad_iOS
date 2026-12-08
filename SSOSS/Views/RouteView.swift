@@ -16,8 +16,10 @@ struct RouteView: View {
     let assignment: Assignment
     let summaries: [ApproachSummary]
 
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
-    private var isLandscape: Bool { verticalSizeClass == .compact }
+    /// Measured, not inferred from the size class — which reports regular
+    /// height in both orientations on an iPad, and so never said landscape.
+    @Environment(\.screenLayout) private var layout
+    private var isLandscape: Bool { layout.isLandscape }
 
     private var guide: RouteGuide { app.guide }
 
@@ -46,7 +48,7 @@ struct RouteView: View {
                 HStack(spacing: 0) {
                     map
                     ScrollView { controls }
-                        .frame(width: 330)
+                        .frame(width: 330 * layout.panelScale)
                 }
             } else {
                 VStack(spacing: 0) {
@@ -260,6 +262,9 @@ struct GuidanceOverlay: View {
     @State private var accumulated: CGSize = .zero
     /// Follows the vehicle, so the map is useful without being touched.
     @Binding var isVisible: Bool
+    /// Sized with the Record screen's other chrome, so it is not a postage
+    /// stamp beside an iPad-sized record button.
+    @Environment(\.screenLayout) private var layout
 
     private var guide: RouteGuide { app.guide }
 
@@ -307,7 +312,7 @@ struct GuidanceOverlay: View {
                         padding: 1.8, minimumSpan: 0.004
                     )
                 )
-                .frame(height: 108)
+                .frame(height: 108 * layout.scale)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .allowsHitTesting(false)
 
@@ -332,8 +337,8 @@ struct GuidanceOverlay: View {
                         .lineLimit(2)
                 }
             }
-            .padding(10)
-            .frame(width: 210)
+            .padding(10 * layout.scale)
+            .frame(width: 210 * layout.scale)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .shadow(radius: 6, y: 2)
             .offset(x: offset.width, y: offset.height)

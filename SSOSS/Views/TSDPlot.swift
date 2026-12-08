@@ -50,11 +50,24 @@ struct TSDPlot: View {
     /// How much width the signal names get. A floating window cannot spare
     /// the full amount and is better off with cramped labels than with no
     /// diagram.
+    ///
+    /// In phone points; the screen's panel scale is applied here, once, so
+    /// no caller has to remember to.
     var gutterWidth: CGFloat = 92
     /// Bands are a fixed thickness, never scaled to the gap between signals: a
     /// band is a duration, not a distance, and scaling it would make a close
     /// pair of signals unreadable while telling you nothing true.
-    private static let bandHalfHeight: CGFloat = 7
+    ///
+    /// Fixed relative to the screen, though, not to the phone: seven points
+    /// is a band on a phone and a hairline across a 13-inch iPad. The panel
+    /// scale rather than the full one, because a band is read for its ends,
+    /// and thick bands crowd a close pair of signals together on any screen.
+    private var bandHalfHeight: CGFloat { 7 * layout.panelScale }
+
+    @Environment(\.screenLayout) private var layout
+
+    /// The gutter width actually drawn.
+    private var scaledGutterWidth: CGFloat { gutterWidth * layout.panelScale }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -78,27 +91,27 @@ struct TSDPlot: View {
                         HStack(spacing: 3) {
                             if !row.hasTiming, !row.isFree {
                                 Image(systemName: "questionmark.circle")
-                                    .font(.system(size: 9))
+                                    .font(.system(size: 9 * layout.panelScale))
                                     .foregroundStyle(.tertiary)
                             }
                             Text(row.label)
-                                .font(.caption2)
+                                .font(layout.isRoomy ? .footnote : .caption2)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.7)
                                 .foregroundStyle(row.hasTiming ? .primary : .secondary)
                         }
-                        .frame(width: gutterWidth - 6, alignment: .trailing)
+                        .frame(width: scaledGutterWidth - 6, alignment: .trailing)
                     }
                     .buttonStyle(.plain)
                     .position(
-                        x: (gutterWidth - 6) / 2,
+                        x: (scaledGutterWidth - 6) / 2,
                         y: transform.clampedY(ofStation: row.stationFeet)
                     )
                     .accessibilityLabel(accessibilityLabel(for: row))
                 }
             }
         }
-        .frame(width: gutterWidth)
+        .frame(width: scaledGutterWidth)
     }
 
     private func accessibilityLabel(for row: Row) -> String {
@@ -203,8 +216,8 @@ struct TSDPlot: View {
                 guard right > left else { continue }
 
                 let rect = CGRect(
-                    x: left, y: y - Self.bandHalfHeight,
-                    width: right - left, height: Self.bandHalfHeight * 2
+                    x: left, y: y - bandHalfHeight,
+                    width: right - left, height: bandHalfHeight * 2
                 )
                 context.fill(Path(rect), with: .color(Self.colour(band.indication)))
 
@@ -220,7 +233,10 @@ struct TSDPlot: View {
                     context.stroke(
                         edge,
                         with: .color(Color.ssossAccent.opacity(0.9)),
-                        style: StrokeStyle(lineWidth: 1.5, dash: [2, 2])
+                        style: StrokeStyle(
+                            lineWidth: 1.5 * layout.panelScale,
+                            dash: [2 * layout.panelScale, 2 * layout.panelScale]
+                        )
                     )
                 }
             }
@@ -249,7 +265,9 @@ struct TSDPlot: View {
             context.stroke(
                 path,
                 with: .color(Color.ssossBlue),
-                style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round)
+                style: StrokeStyle(
+                    lineWidth: 2.5 * layout.panelScale, lineCap: .round, lineJoin: .round
+                )
             )
         }
     }
