@@ -1,6 +1,21 @@
 # OpenRoad
 
-Turn any drive into a signal, sign and pavement survey.
+<p align="center">
+  <img src="docs/images/openroad-iphone-recording.png"
+       alt="OpenRoad recording a drive on iPhone: live time, speed, GPS accuracy, points and battery down the left, a map of upcoming signals and assets with the distance to the next one, and the record and tap-to-mark buttons on the right"
+       width="720">
+</p>
+
+**Turn any drive into a signal, sign and pavement survey.**
+
+OpenRoad is an iPhone and iPad app for traffic engineers, transit agencies and
+public-works crews who need to know what the road actually looks like. Mount the
+phone on the windscreen, press record and drive your normal route. While you
+drive, the screen shows the clock, your speed, GPS accuracy and battery. It also
+shows a map of every signal, stop and asset still to come, counting down the
+distance to the next one, and a single tap marks anything the data doesn't know
+about yet. When you get back, OpenRoad turns that one drive into a set of dated,
+geotagged photos of exactly the things you were sent to check.
 
 A phone in a windscreen mount records what the driver already sees. Afterwards,
 OpenRoad reads that footage against the GPS track, the accelerometer trace and
@@ -39,9 +54,12 @@ is off by default and must not be relied on to drive.
 4. **Tag and export** — swipe through what came back, tag it in your own
    vocabulary, and export a photo bundle, a PDF or GeoJSON for a GIS.
 
-The video is never modified. Labels are drawn onto the extracted photos, not
-onto the footage, so the original stays the clean evidence everything was cut
-from.
+Labels are drawn onto the extracted photos, not onto the footage, so by default
+the video stays the clean evidence everything was cut from. If you want the
+date and time on the footage itself, switch on the timestamp in Settings →
+Video recording. It is added after each drive stops, in the corner and size you
+choose, and you decide whether it replaces the original or is saved as a
+separate copy. Any earlier drive can be stamped the same way from the Library.
 
 ## Privacy
 
