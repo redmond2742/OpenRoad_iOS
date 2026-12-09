@@ -66,6 +66,17 @@ struct RecordingsListView: View {
                 }
             }
         }
+        .alert(
+            "Timestamp",
+            isPresented: Binding(
+                get: { app.timestamps.lastError != nil },
+                set: { if !$0 { app.timestamps.lastError = nil } }
+            )
+        ) {
+            Button("OK") { app.timestamps.lastError = nil }
+        } message: {
+            Text(app.timestamps.lastError ?? "")
+        }
         .alert("Re-process every drive?", isPresented: $isConfirmingReprocessAll) {
             Button("Re-process", role: .destructive) { app.processAll() }
             Button("Cancel", role: .cancel) {}
@@ -143,6 +154,11 @@ struct RecordingRow: View {
                 .foregroundStyle(.secondary)
 
                 StatusChip(status: recording.status, isActive: app.processing.isProcessing(recording.id))
+                if let line = TimestampStatus.line(for: recording, in: app) {
+                    Label(line, systemImage: "clock.badge")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .padding(.vertical, 4)
@@ -199,6 +215,7 @@ struct RecordingDetailView: View {
     @State private var track: [TrackPoint] = []
     @State private var isConfirmingReprocess = false
     @State private var isConfirmingDelete = false
+    @State private var isConfirmingTimestamp = false
     @State private var sightings: [Sighting] = []
     /// The frames taken at the distance the CA-MUTCD table demands — the sight
     /// distance check itself.
@@ -282,6 +299,12 @@ struct RecordingDetailView: View {
         .task { load() }
         .onDisappear { teardownPlayer() }
         .onChange(of: app.processing.activeRecordingID) { _ in load() }
+        // A replace pass swaps `video.mov` for a new file. The player still
+        // holds the old one, so it is rebuilt on the stamped footage.
+        .onChange(of: current.videoHasTimestamp) { _ in
+            teardownPlayer()
+            setUpPlayer()
+        }
         .fullScreenCover(item: $viewer) { context in
             ImageViewer(entries: context.entries, startIndex: context.startIndex)
         }
@@ -325,6 +348,7 @@ struct RecordingDetailView: View {
                     assetPhotoSection
                     pavementPhotoSection
                     tapMarkSection
+                    if hasVideo { timestampCard }
                     exportSection
                 }
             }
@@ -358,6 +382,7 @@ struct RecordingDetailView: View {
                 assetPhotoSection
                 pavementPhotoSection
                 tapMarkSection
+                if hasVideo { timestampCard }
                 exportSection
             }
             .padding(16)
@@ -412,6 +437,7 @@ struct RecordingDetailView: View {
     private var shareItems: [URL] {
         var items: [URL] = []
         if hasVideo { items.append(app.store.videoURL(for: recording.id)) }
+        if hasTimestampedCopy { items.append(app.store.timestampedVideoURL(for: recording.id)) }
         if hasTrack { items.append(app.store.trackURL(for: recording.id)) }
         if hasMotion { items.append(app.store.motionURL(for: recording.id)) }
         return items
@@ -733,6 +759,97 @@ struct RecordingDetailView: View {
         }
     }
 
+    private var hasTimestampedCopy: Bool { app.store.hasTimestampedVideo(for: recording.id) }
+
+    /// Draw the date and time into this drive's video, now.
+    ///
+    /// Uses the corner and size in Settings, so there is one place those are
+    /// decided whether a drive is stamped as it stops or long afterwards.
+    private var timestampCard: some View {
+        let style = app.settings.timestampStyle
+        let busy = app.timestamps.isBusy(recording.id)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Timestamp").font(.headline)
+                Spacer()
+                if current.videoHasTimestamp {
+                    Label("Timestamped", systemImage: "checkmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(Color.ssossAccent)
+                }
+            }
+
+            if let progress = app.timestamps.active, progress.id == recording.id {
+                ProgressView(value: progress.fraction).tint(.ssossAccent)
+                Text("Adding timestamp… \(Int((progress.fraction * 100).rounded()))%")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if let line = TimestampStatus.line(for: current, in: app) {
+                Text(line)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if current.videoHasTimestamp {
+                Text("This drive's video already has the date and time drawn on.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(
+                    "Draws the date and time in the \(style.corner.title.lowercased()) corner, "
+                        + "size \(style.size.title), as set in Settings."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+                Button {
+                    isConfirmingTimestamp = true
+                } label: {
+                    Label("Add timestamp", systemImage: "clock.badge")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .tint(.ssossAccent)
+                .disabled(busy || app.processing.isProcessing(recording.id))
+
+                NavigationLink {
+                    VideoRecordingSettingsView()
+                } label: {
+                    Text("Change corner and size")
+                        .font(.caption)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+        .confirmationDialog(
+            "Add a timestamp to this video?",
+            isPresented: $isConfirmingTimestamp,
+            titleVisibility: .visible
+        ) {
+            Button("Replace original video", role: .destructive) {
+                app.stampVideo(current, replacingOriginal: true)
+            }
+            Button(hasTimestampedCopy ? "Replace timestamped copy" : "Save as a copy") {
+                app.stampVideo(current, replacingOriginal: false)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(timestampMessage)
+        }
+    }
+
+    private var timestampMessage: String {
+        let style = app.settings.timestampStyle
+        let minutes = max(Int((recording.duration / 60 / 4).rounded(.up)), 1)
+        return "The date and time go in the \(style.corner.title.lowercased()) corner at "
+            + "size \(style.size.title). Re-encoding takes roughly \(minutes) "
+            + "minute\(minutes == 1 ? "" : "s"); keep OpenRoad open until it finishes.\n\n"
+            + "Replacing the original can't be undone. A copy keeps the original and "
+            + "takes about as much space again.\n\n"
+            + "Times are shown in this phone's current time zone."
+    }
+
     private var exportSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Export").font(.headline)
@@ -758,7 +875,18 @@ struct RecordingDetailView: View {
 
             if hasVideo {
                 ShareLink(item: app.store.videoURL(for: recording.id)) {
-                    Label("Share video (.mov)", systemImage: "film")
+                    Label(
+                        current.videoHasTimestamp
+                            ? "Share timestamped video (.mov)" : "Share video (.mov)",
+                        systemImage: "film"
+                    )
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                Divider()
+            }
+            if hasTimestampedCopy {
+                ShareLink(item: app.store.timestampedVideoURL(for: recording.id)) {
+                    Label("Share timestamped video (.mov)", systemImage: "clock.badge")
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Divider()
@@ -907,6 +1035,7 @@ struct RecordingDetailView: View {
                     || app.processing.isProcessing
                     || !hasVideo
                     || !hasTrack
+                    || app.timestamps.blocksProcessing(recording.id)
             )
 
             if !hasVideo || !hasTrack {
@@ -1608,5 +1737,23 @@ struct PhotoStrip: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
+    }
+}
+
+/// One line about a drive's timestamp pass, for the Library list and detail.
+enum TimestampStatus {
+    @MainActor
+    static func line(for recording: Recording, in app: AppState) -> String? {
+        if let progress = app.timestamps.active, progress.id == recording.id {
+            return "Adding timestamp… \(Int((progress.fraction * 100).rounded()))%"
+        }
+        if app.timestamps.queued.contains(recording.id) { return "Timestamp queued" }
+        // Pending but not queued: put off for want of space, or cut short
+        // when iOS suspended the app. Either way it runs again on the next
+        // launch.
+        if recording.pendingTimestamp != nil {
+            return "Timestamp waiting — runs next time OpenRoad opens"
+        }
+        return nil
     }
 }

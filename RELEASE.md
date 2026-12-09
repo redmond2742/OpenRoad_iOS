@@ -256,8 +256,10 @@ Video, tracks and photos leave only when you export them.
 
 THE FOOTAGE STAYS CLEAN
 Labels are drawn on the extracted photos, never on the video, so the original
-recording remains the evidence. Delete the video to free space and the dated
-findings stay.
+recording remains the evidence. If you want the date and time on the footage
+itself, switch on the video timestamp: it is added after the drive, as a copy
+or in place of the original, whichever you choose. Delete the video to free
+space and the dated findings stay.
 
 OpenRoad is a survey tool. Mount the phone before you drive, set it up while
 parked, and keep your attention on the road. Its signal colour reading is a

@@ -40,6 +40,9 @@ struct RecordView: View {
     /// claims about itself.
     @State private var isFilming = false
     @State private var isTracking = true
+    /// The timestamp pass this drive was started with, frozen at the kerb so
+    /// a settings change mid-drive cannot change what it gets.
+    @State private var timestampJob: VideoTimestampJob?
 
     /// Measured, not inferred from the size class.
     ///
@@ -1007,6 +1010,11 @@ struct RecordView: View {
         let tracking = app.settings.recordsTrack
         isFilming = filming
         isTracking = tracking
+        // Only a filmed drive has anything to stamp.
+        let stamp = filming && app.settings.timestampVideo
+            ? app.settings.timestampJob(replacingOriginal: app.settings.timestampReplacesOriginal)
+            : nil
+        timestampJob = stamp
 
         // A manifest and a journal before the first frame, so an interrupted
         // drive leaves something that says what it was rather than an
@@ -1025,7 +1033,10 @@ struct RecordView: View {
                 distanceFeet: 0,
                 isComplete: false,
                 recordedVideo: filming,
-                recordedTrack: tracking
+                recordedTrack: tracking,
+                // In the manifest too, so a drive repaired from its journal
+                // after a crash still gets its stamp.
+                pendingTimestamp: stamp
             )
         )
         elapsed = 0
@@ -1083,7 +1094,8 @@ struct RecordView: View {
             pointCount: points.count,
             distanceFeet: app.track.distanceFeet,
             recordedVideo: isFilming,
-            recordedTrack: isTracking
+            recordedTrack: isTracking,
+            pendingTimestamp: isFilming ? timestampJob : nil
         )
 
         do {
@@ -1102,6 +1114,7 @@ struct RecordView: View {
         elapsed = 0
         isFilming = false
         isTracking = true
+        timestampJob = nil
     }
 
     // MARK: - Formatting

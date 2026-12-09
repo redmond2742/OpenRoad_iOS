@@ -53,6 +53,8 @@
 		A1DE010C000000000000010C /* CorridorSignalInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1DE010D000000000000010D /* CorridorSignalInspector.swift */; };
 		A1DE010E000000000000010E /* LiveTSDView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1DE010F000000000000010F /* LiveTSDView.swift */; };
 		A1DE0110000000000000011A /* ScreenLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1DE0111000000000000011B /* ScreenLayout.swift */; };
+		A1DE0112000000000000011C /* VideoRecordingSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1DE0113000000000000011D /* VideoRecordingSettingsView.swift */; };
+		A1DE0114000000000000011E /* TimestampBurner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1DE0115000000000000011F /* TimestampBurner.swift */; };
 		A606C22E2A6348DA9CE4F7D3 /* ApproachPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 537E71646F6148BB9B389A8A /* ApproachPickerView.swift */; };
 		ACEFDCA53FA24123ABFEFEBE /* SourceLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 142B09128BE7463197A401CA /* SourceLibrary.swift */; };
 		B0B012102B764EA28FF276C9 /* HardwareShutter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47F9A9F190C34594AF2DBB55 /* HardwareShutter.swift */; };
@@ -120,6 +122,8 @@
 		A1DE010D000000000000010D /* CorridorSignalInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CorridorSignalInspector.swift; sourceTree = "<group>"; };
 		A1DE010F000000000000010F /* LiveTSDView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTSDView.swift; sourceTree = "<group>"; };
 		A1DE0111000000000000011B /* ScreenLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenLayout.swift; sourceTree = "<group>"; };
+		A1DE0113000000000000011D /* VideoRecordingSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoRecordingSettingsView.swift; sourceTree = "<group>"; };
+		A1DE0115000000000000011F /* TimestampBurner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimestampBurner.swift; sourceTree = "<group>"; };
 		A88686D8659F45B28929A6E9 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
 		A9282573E2E94D1BA234B735 /* RecordView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordView.swift; sourceTree = "<group>"; };
 		AF547308AAF64358BF6A1C5C /* ExportBundleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExportBundleView.swift; sourceTree = "<group>"; };
@@ -200,6 +204,7 @@
 				A1DE010D000000000000010D /* CorridorSignalInspector.swift */,
 				A1DE010F000000000000010F /* LiveTSDView.swift */,
 				A1DE0111000000000000011B /* ScreenLayout.swift */,
+				A1DE0113000000000000011D /* VideoRecordingSettingsView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -231,6 +236,7 @@
 				A007C894C92646BA94334F9A /* RecordingStore.swift */,
 				0BC1387A23144C428BD28A5E /* PhotoBundleExporter.swift */,
 				B30A1513D44740D19C850AA2 /* TapMarkRecorder.swift */,
+				A1DE0115000000000000011F /* TimestampBurner.swift */,
 				F7ABDE11C392420F894765DD /* PhotoPDFExporter.swift */,
 				9487F7F159F147DFB8F027E3 /* PhotoMapSnapshotter.swift */,
 				FD83D5D290B5461191DD9989 /* MarkupRenderer.swift */,
@@ -361,6 +367,8 @@
 				A1DE010C000000000000010C /* CorridorSignalInspector.swift in Sources */,
 				A1DE010E000000000000010E /* LiveTSDView.swift in Sources */,
 				A1DE0110000000000000011A /* ScreenLayout.swift in Sources */,
+				A1DE0112000000000000011C /* VideoRecordingSettingsView.swift in Sources */,
+				A1DE0114000000000000011E /* TimestampBurner.swift in Sources */,
 				C0FDB9E2DE394A66A1F4B596 /* ProcessingService.swift in Sources */,
 				1584ADCFA21B42C082057E05 /* RecordingStore.swift in Sources */,
 				F8D31E50197F46E0882FFA0B /* RecordingJournal.swift in Sources */,
