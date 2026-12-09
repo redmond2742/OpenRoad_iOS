@@ -54,9 +54,12 @@ is off by default and must not be relied on to drive.
 4. **Tag and export** — swipe through what came back, tag it in your own
    vocabulary, and export a photo bundle, a PDF or GeoJSON for a GIS.
 
-The video is never modified. Labels are drawn onto the extracted photos, not
-onto the footage, so the original stays the clean evidence everything was cut
-from.
+Labels are drawn onto the extracted photos, not onto the footage, so by default
+the video stays the clean evidence everything was cut from. If you want the
+date and time on the footage itself, switch on the timestamp in Settings →
+Video recording. It is added after each drive stops, in the corner and size you
+choose, and you decide whether it replaces the original or is saved as a
+separate copy. Any earlier drive can be stamped the same way from the Library.
 
 ## Privacy
 
