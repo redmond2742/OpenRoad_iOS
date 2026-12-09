@@ -68,6 +68,7 @@ final class AppState: ObservableObject {
     let taps: TapMarkRecorder
     let reports: ReportStore
     let corridors: CorridorStore
+    let timestamps: TimestampBurner
 
     /// Nested ObservableObjects do not republish through their parent on their
     /// own, so a view watching `AppState` would never see a service change —
@@ -96,6 +97,7 @@ final class AppState: ObservableObject {
         self.taps = TapMarkRecorder()
         self.reports = ReportStore()
         self.corridors = CorridorStore()
+        self.timestamps = TimestampBurner(store: store)
 
         // Coverage reads what processing writes, so it is recomputed when a
         // drive's pass is over rather than when one is asked for.
@@ -122,6 +124,7 @@ final class AppState: ObservableObject {
             taps.objectWillChange.eraseToAnyPublisher(),
             reports.objectWillChange.eraseToAnyPublisher(),
             corridors.objectWillChange.eraseToAnyPublisher(),
+            timestamps.objectWillChange.eraseToAnyPublisher(),
         ] {
             child
                 .sink { [weak self] _ in self?.objectWillChange.send() }
@@ -152,6 +155,10 @@ final class AppState: ObservableObject {
                 }
                 .store(in: &subscriptions)
         }
+
+        // Timestamp passes cut short by a suspended app, or put off for want
+        // of space, run again now.
+        timestamps.resumePending()
     }
 
     /// Whether a drive is being recorded right now.
@@ -164,6 +171,10 @@ final class AppState: ObservableObject {
 
     /// Process a recording against the loaded feed, using current settings.
     func process(_ recording: Recording) {
+        // A timestamp pass about to overwrite this video would swap the file
+        // out from under the frames being cut from it. The Library disables
+        // the button meanwhile; this is the backstop.
+        guard !timestamps.blocksProcessing(recording.id) else { return }
         // A re-run replaces the photos on disk, so a decision to stop being
         // asked about the old ones does not carry over to the new ones. This is
         // the way back from a dismissal.
@@ -188,7 +199,8 @@ final class AppState: ObservableObject {
     /// drives already on the phone, without driving them again.
     func processAll() {
         for recording in store.recordings
-        where store.hasVideo(for: recording.id) && store.hasTrack(for: recording.id) {
+        where store.hasVideo(for: recording.id) && store.hasTrack(for: recording.id)
+            && !timestamps.blocksProcessing(recording.id) {
             history.clearDismissals(for: recording.id)
             markup.clearAll(for: recording.id)
         }
@@ -199,6 +211,7 @@ final class AppState: ObservableObject {
             // pass that then fails for want of them.
             store.recordings.filter {
                 store.hasVideo(for: $0.id) && store.hasTrack(for: $0.id)
+                    && !timestamps.blocksProcessing($0.id)
             },
             intersections: sources.intersections,
             feedName: sources.displayName,
@@ -243,6 +256,41 @@ final class AppState: ObservableObject {
     /// on the trip that just ended, whether or not the photographs from it have
     /// been looked at, or even extracted.
     func recordingFinished(_ recording: Recording) {
+        // The timestamp goes on first, so that every photo processing cuts
+        // from this drive — now or on any later re-run — comes from the same
+        // stamped footage. Whether or not it succeeds, the drive then carries
+        // on exactly as it would have without one.
+        if recording.pendingTimestamp != nil, store.hasVideo(for: recording.id) {
+            timestamps.enqueue(recording.id) { [weak self] _ in
+                guard let self else { return }
+                self.continueAfterRecording(self.store.recording(id: recording.id) ?? recording)
+            }
+            return
+        }
+        continueAfterRecording(recording)
+    }
+
+    /// Stamp an existing drive's video with the corner and size in Settings.
+    ///
+    /// Saved as the drive's pending job before it starts, so a pass the
+    /// system cuts short runs again on the next launch like any other.
+    /// Processing is not started: a drive already processed keeps its photos,
+    /// and a re-run later picks up the stamp.
+    func stampVideo(_ recording: Recording, replacingOriginal: Bool) {
+        guard store.hasVideo(for: recording.id), !timestamps.isBusy(recording.id),
+              var latest = store.recording(id: recording.id)
+        else { return }
+        latest.pendingTimestamp = settings.timestampJob(replacingOriginal: replacingOriginal)
+        do {
+            try store.saveMetadata(latest)
+        } catch {
+            timestamps.lastError = "Could not start the timestamp: \(error.localizedDescription)"
+            return
+        }
+        timestamps.enqueue(recording.id)
+    }
+
+    private func continueAfterRecording(_ recording: Recording) {
         // `process` works coverage out for itself, so the manual path is the
         // only one that has to.
         // Every pass cuts frames out of the movie, so a GPS-only drive has
@@ -1042,6 +1090,7 @@ final class AppState: ObservableObject {
     /// pointing at a deleted frame would come back to life if a future drive
     /// ever reused the id.
     func deleteRecording(_ recording: Recording) {
+        timestamps.cancel(id: recording.id)
         history.clearDismissals(for: recording.id)
         markup.clearAll(for: recording.id)
         store.delete(recording)

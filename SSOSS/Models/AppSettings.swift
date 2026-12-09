@@ -185,6 +185,35 @@ struct AppSettings: Codable, Equatable {
     var captureQuality: CaptureQuality = .hd1080
     var frameRate: CaptureFrameRate = .fps60
 
+    /// Draw the date and time into each drive's video once recording stops.
+    ///
+    /// Not drawn live: the camera keeps writing the clean, fragmented movie
+    /// that survives a phone dying mid-drive, and the stamp is added
+    /// afterwards by re-encoding it (`TimestampBurner`). Off by default — the
+    /// pass takes minutes per drive, and processing waits for it.
+    var timestampVideo: Bool = false
+    /// A top corner by default, because the labels on extracted photos run
+    /// along the bottom.
+    var timestampCorner: TimestampCorner = .topLeft
+    var timestampSize: TimestampSize = .small
+    /// Whether the automatic pass overwrites the drive's video or writes a
+    /// stamped copy beside it. Overwriting keeps storage where it was; a copy
+    /// keeps the untouched original, at roughly double the video storage.
+    var timestampReplacesOriginal: Bool = true
+
+    var timestampStyle: VideoTimestampStyle {
+        VideoTimestampStyle(corner: timestampCorner, size: timestampSize)
+    }
+
+    /// A pass to run with today's settings, in the phone's current time zone.
+    func timestampJob(replacingOriginal: Bool) -> VideoTimestampJob {
+        VideoTimestampJob(
+            style: timestampStyle,
+            timeZoneIdentifier: TimeZone.current.identifier,
+            replacesOriginal: replacingOriginal
+        )
+    }
+
     /// Whether a drive films anything at all.
     ///
     /// Off is GPS only: the track, the marks and the time space diagram, with
@@ -423,6 +452,15 @@ struct AppSettings: Codable, Equatable {
         extraSignalDistancesFeet = try container.decodeIfPresent(
             Set<Double>.self, forKey: .extraSignalDistancesFeet)
             ?? defaults.extraSignalDistancesFeet
+        timestampVideo = try container.decodeIfPresent(
+            Bool.self, forKey: .timestampVideo) ?? defaults.timestampVideo
+        timestampCorner = try container.decodeIfPresent(
+            TimestampCorner.self, forKey: .timestampCorner) ?? defaults.timestampCorner
+        timestampSize = try container.decodeIfPresent(
+            TimestampSize.self, forKey: .timestampSize) ?? defaults.timestampSize
+        timestampReplacesOriginal = try container.decodeIfPresent(
+            Bool.self, forKey: .timestampReplacesOriginal)
+            ?? defaults.timestampReplacesOriginal
     }
 
     /// Switch on layers added since this file was written.

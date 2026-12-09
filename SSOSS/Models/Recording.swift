@@ -61,6 +61,20 @@ struct Recording: Identifiable, Codable, Hashable {
     /// story and deserves different words.
     var recordedTrack: Bool = true
 
+    /// A timestamp pass still to run on this drive's video, or nil.
+    ///
+    /// Written when the pass is asked for — in the manifest at the start of a
+    /// drive, or when "Add timestamp" is tapped — and cleared only once the
+    /// stamped file is in place. Anything still set at launch was interrupted,
+    /// or was waiting for space, and is run again.
+    var pendingTimestamp: VideoTimestampJob?
+
+    /// True once the drive's own `video.mov` carries the stamp.
+    ///
+    /// A stamped copy beside the original is a filesystem question instead
+    /// (`RecordingStore.hasTimestampedVideo`), the same way `hasVideo` is.
+    var videoHasTimestamp: Bool = false
+
     /// One initialiser, with `id` defaulted.
     ///
     /// There were two, identical but for `isComplete` and a default on `id`,
@@ -78,7 +92,9 @@ struct Recording: Identifiable, Codable, Hashable {
         feedName: String? = nil,
         isComplete: Bool = true,
         recordedVideo: Bool = true,
-        recordedTrack: Bool = true
+        recordedTrack: Bool = true,
+        pendingTimestamp: VideoTimestampJob? = nil,
+        videoHasTimestamp: Bool = false
     ) {
         self.id = id
         self.startedAt = startedAt
@@ -91,6 +107,8 @@ struct Recording: Identifiable, Codable, Hashable {
         self.isComplete = isComplete
         self.recordedVideo = recordedVideo
         self.recordedTrack = recordedTrack
+        self.pendingTimestamp = pendingTimestamp
+        self.videoHasTimestamp = videoHasTimestamp
     }
 
     /// Hand-written for the reason `Status` documents just below: the
@@ -112,6 +130,10 @@ struct Recording: Identifiable, Codable, Hashable {
             Bool.self, forKey: .recordedVideo) ?? true
         recordedTrack = try container.decodeIfPresent(
             Bool.self, forKey: .recordedTrack) ?? true
+        pendingTimestamp = try container.decodeIfPresent(
+            VideoTimestampJob.self, forKey: .pendingTimestamp)
+        videoHasTimestamp = try container.decodeIfPresent(
+            Bool.self, forKey: .videoHasTimestamp) ?? false
     }
 
     enum Status: Codable, Hashable {

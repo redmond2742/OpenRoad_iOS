@@ -78,6 +78,12 @@ final class RecordingStore: ObservableObject {
         directory(for: id).appendingPathComponent("video.mov")
     }
 
+    /// A copy of the footage with the date and time drawn on, written beside
+    /// the original when a timestamp pass is asked not to overwrite it.
+    func timestampedVideoURL(for id: UUID) -> URL {
+        directory(for: id).appendingPathComponent("video-timestamped.mov")
+    }
+
     func trackURL(for id: UUID) -> URL {
         directory(for: id).appendingPathComponent("track.gpx")
     }
@@ -582,10 +588,16 @@ final class RecordingStore: ObservableObject {
         fileManager.fileExists(atPath: trackURL(for: id).path)
     }
 
+    func hasTimestampedVideo(for id: UUID) -> Bool {
+        fileManager.fileExists(atPath: timestampedVideoURL(for: id).path)
+    }
+
+    /// The footage on disk, counting a stamped copy if there is one — it is
+    /// deleted along with the original, so it belongs in the same figure.
     func videoBytes(for id: UUID) -> Int64 {
-        let url = videoURL(for: id)
-        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        return Int64(size)
+        [videoURL(for: id), timestampedVideoURL(for: id)].reduce(0) { total, url in
+            total + Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
     }
 
     /// Delete one drive's footage and nothing else.
@@ -600,13 +612,18 @@ final class RecordingStore: ObservableObject {
     /// What is lost is the ability to re-process: the frames are cut from this
     /// file, so a drive without it can never be run against a newer feed.
     /// Callers must say so before doing it.
+    ///
+    /// A stamped copy goes too: freeing a drive's video space should free all
+    /// of it, and a copy of footage that is gone is not worth more than the
+    /// footage was.
     func deleteVideo(for id: UUID) {
-        guard hasVideo(for: id) else { return }
+        guard hasVideo(for: id) || hasTimestampedVideo(for: id) else { return }
         // Published state does not change — the recording is still in the list
         // and its metadata is untouched — so the change has to be announced by
         // hand or the storage figures would go on showing the freed bytes.
         objectWillChange.send()
         try? fileManager.removeItem(at: videoURL(for: id))
+        try? fileManager.removeItem(at: timestampedVideoURL(for: id))
     }
 
     var totalBytes: Int64 {

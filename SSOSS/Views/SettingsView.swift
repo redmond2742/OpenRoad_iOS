@@ -484,29 +484,26 @@ struct SettingsView: View {
 
     // MARK: - Capture
 
+    /// One row, opening a screen of its own.
+    ///
+    /// Resolution and frame rate used to sit here as a section. With the
+    /// timestamp options beside them there was too much for a row in a long
+    /// list, so they all moved behind this, with a summary that says what is
+    /// set without opening it.
     private var captureSection: some View {
         Section {
-            Picker("Resolution", selection: $app.settings.captureQuality) {
-                ForEach(CaptureQuality.allCases) { quality in
-                    Text(quality.title).tag(quality)
+            NavigationLink {
+                VideoRecordingSettingsView()
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Video recording")
+                    Text(VideoRecordingSettingsView.summary(of: app.settings))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
-            Text(app.settings.captureQuality.detail)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            Picker("Frame rate", selection: $app.settings.frameRate) {
-                ForEach(CaptureFrameRate.allCases) { rate in
-                    Text(rate.title).tag(rate)
-                }
-            }
-            Text(app.settings.frameRate.detail)
-                .font(.caption)
-                .foregroundStyle(.secondary)
         } header: {
             Text("Capture")
-        } footer: {
-            Text("Changes take effect the next time the Record screen opens.")
         }
     }
 
