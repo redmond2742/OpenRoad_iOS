@@ -45,7 +45,7 @@ final class SignalWatchService: ObservableObject {
 
     /// Ten a second, as asked. Fast enough to put a phase change within a
     /// tenth of a second, slow enough to leave the camera and the encoder alone.
-    static let sampleRate: Double = 10
+    nonisolated static let sampleRate: Double = 10
     private var sampleInterval: TimeInterval { 1 / Self.sampleRate }
 
     private let store: SignalLogStore
