@@ -814,7 +814,9 @@ struct DiskImage: View {
     /// Scrolling a gallery back up used to re-read and re-decode every JPEG it
     /// had already shown. `NSCache` evicts under memory pressure by itself,
     /// which is exactly the behaviour wanted for a wall of photos.
-    private static let cache: NSCache<NSString, UIImage> = {
+    /// `NSCache` is thread-safe, which is what lets the decode task off the
+    /// main actor read and fill it.
+    nonisolated(unsafe) private static let cache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.countLimit = 300
         return cache
@@ -823,7 +825,7 @@ struct DiskImage: View {
     /// Keyed by what the file is now, not just where it is: re-processing a
     /// drive writes new photos to the same paths, and a stale thumbnail of a
     /// frame that no longer exists is worse than a slow one.
-    private static func key(_ url: URL, _ target: Double) -> NSString {
+    nonisolated private static func key(_ url: URL, _ target: Double) -> NSString {
         let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
         let modified = (attributes?[.modificationDate] as? Date)?
             .timeIntervalSince1970 ?? 0

@@ -72,7 +72,10 @@ final class CaptureService: NSObject, ObservableObject {
     @Published private(set) var interruption: Interruption?
     private var interruptionObservers: [NSObjectProtocol] = []
 
-    let session = AVCaptureSession()
+    /// The camera graph. Configured, started and stopped only on `sessionQueue`,
+    /// as AVFoundation asks, and read on the main actor only by the preview
+    /// layer — so it is exempt from main-actor isolation by hand.
+    nonisolated(unsafe) let session = AVCaptureSession()
 
     /// The angle that keeps the horizon level on screen, and the angle the next
     /// recording will be written at.
@@ -90,7 +93,8 @@ final class CaptureService: NSObject, ObservableObject {
         captureRotationAngle == 0 || captureRotationAngle == 180
     }
 
-    private let output = AVCaptureMovieFileOutput()
+    /// Touched only on `sessionQueue`, like `session`.
+    nonisolated(unsafe) private let output = AVCaptureMovieFileOutput()
     private let sessionQueue = DispatchQueue(label: "SSOSS.capture")
     private var isConfigured = false
 
@@ -101,7 +105,7 @@ final class CaptureService: NSObject, ObservableObject {
     /// alongside it purely so something can read the picture live. Late frames
     /// are dropped rather than queued — an analysis that has fallen behind
     /// wants the newest frame, not the backlog.
-    private let frameOutput = AVCaptureVideoDataOutput()
+    nonisolated(unsafe) private let frameOutput = AVCaptureVideoDataOutput()
 
     /// Its own queue. `sessionQueue` blocks on `startRunning` and `stopRunning`,
     /// and a delegate parked behind either of those would stall the camera.
@@ -354,7 +358,7 @@ final class CaptureService: NSObject, ObservableObject {
     /// `videoRotationAngle` arrived in iOS 17; on iOS 16 the equivalent is the
     /// now-deprecated `videoOrientation`, which carries the same four cases
     /// under different names.
-    static func apply(angle: CGFloat, to connection: AVCaptureConnection) {
+    nonisolated static func apply(angle: CGFloat, to connection: AVCaptureConnection) {
         if #available(iOS 17.0, *) {
             guard connection.isVideoRotationAngleSupported(angle),
                   connection.videoRotationAngle != angle
@@ -617,7 +621,7 @@ extension CaptureService: AVCaptureFileOutputRecordingDelegate {
             self.fileStartedAt = wallClockNow
             guard let take = self.take else {
                 // The drive ended while this was starting.
-                self.sessionQueue.async { [weak self] in self?.output.stopRecording() }
+                self.sessionQueue.async { self.output.stopRecording() }
                 return
             }
             if fileURL == take.firstURL {
@@ -628,7 +632,7 @@ extension CaptureService: AVCaptureFileOutputRecordingDelegate {
                 self.onPartStarted?(part)
             }
             if take.stopRequested {
-                self.sessionQueue.async { [weak self] in self?.output.stopRecording() }
+                self.sessionQueue.async { self.output.stopRecording() }
             }
         }
     }
