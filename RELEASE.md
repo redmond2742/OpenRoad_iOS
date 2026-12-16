@@ -98,8 +98,11 @@ authorization. Apple expects that combination to be justified by the app's
 core function, and reviewers reject apps that ask for more than they need.
 
 The justification here is concrete: a survey drive runs for an hour with the
-phone in a windscreen mount, and the screen locks. Without Always, iOS
-suspends the app and the track simply stops mid-drive. `TrackRecorder` asks
+phone in a windscreen mount. The screen is kept on while a drive is recording,
+but a press of the power button, a phone call or another app still takes
+OpenRoad off screen. Without Always, iOS suspends the app and the track simply
+stops mid-drive. (The camera pauses whenever the screen is locked — iOS allows
+nothing else — and filming resumes on unlock.) `TrackRecorder` asks
 for the upgrade at the moment it becomes relevant — when Record is pressed,
 not at launch — and `showsBackgroundLocationIndicator` is `true`, so the
 status bar says when it is running.
@@ -135,9 +138,10 @@ paragraph once the demo material is decided:
 > a tape measure and two people.
 >
 > Background location: a survey drive lasts up to an hour with the phone in a
-> windscreen mount and the screen locked. Always authorization is what keeps
-> the GPS track and the accelerometer running during that time; without it the
-> track stops when the screen locks. The app requests it only when a recording
+> windscreen mount. The app keeps the screen on while recording, but if the
+> screen is locked or another app comes forward, Always authorization is what
+> keeps the GPS track and the accelerometer running; without it the track
+> stops when the screen locks. Video pauses while locked and resumes on unlock. The app requests it only when a recording
 > starts, never at launch, and the iOS background-location indicator is left
 > switched on. Nothing is uploaded: video, tracks and photographs stay in the
 > app's container until the person exports them by hand. There is no account,
@@ -266,8 +270,10 @@ parked, and keep your attention on the road. Its signal colour reading is a
 measurement instrument for later review, off by default, and is not a driving
 aid.
 
-Background location: if you allow it, OpenRoad keeps recording the GPS track
-when the screen is off during a drive. This uses more battery.
+The screen stays on while a drive is recording. Background location: if you
+allow it, OpenRoad keeps recording the GPS track when the screen is off during
+a drive. This uses more battery. Video pauses while the screen is locked and
+picks up again when you unlock.
 
 **Keywords** (100 characters max, comma separated, no space after commas):
 `traffic,signal,sight distance,GTFS,GTSS,pavement,survey,dashcam,GIS,engineering,MUTCD,transit,road`

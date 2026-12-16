@@ -30,6 +30,8 @@ struct ExportBundleView: View {
     @State private var resizePhotos = false
     /// Put every image in one folder, named after what it shows.
     @State private var flattenImages = false
+    /// Put each drive's GPX in the bundle, so the viewer can draw the routes.
+    @State private var includeTracks = true
     @State private var output: Output = .bundle
     /// Photos taken out of this export by hand, by `TaggablePhoto.id`.
     ///
@@ -101,7 +103,10 @@ struct ExportBundleView: View {
             reportingSection
             markupSection
             outputSection
-            if output == .bundle { layoutSection }
+            if output == .bundle {
+                layoutSection
+                tracksSection
+            }
             sizeSection
             exportSection
         }
@@ -359,8 +364,9 @@ struct ExportBundleView: View {
         } footer: {
             Text(
                 output == .bundle
-                    ? "A zip of the images plus a manifest of everything known about "
-                        + "each one and the tag vocabulary — what a desktop tool reads."
+                    ? "A zip of the images, their tags, the drive tracks and a web page "
+                        + "that shows it all on a map. Unzip it on a computer and open "
+                        + "index.html, or open the zip in OpenRoad on another iPhone or iPad."
                     : "One document, a photograph a page, each captioned with what it "
                         + "is, what it was tagged and when it was taken — what goes into "
                         + "an email or a work order."
@@ -388,6 +394,27 @@ struct ExportBundleView: View {
             )
         }
     }
+
+    private var tracksSection: some View {
+        Section {
+            Toggle("Include drive tracks (GPX)", isOn: $includeTracks)
+        } header: {
+            Text("Drives")
+        } footer: {
+            Text(
+                includeTracks
+                    ? "The route of each of the \(driveCount) drive"
+                        + (driveCount == 1 ? "" : "s")
+                        + " these photos came from, as a GPX file any mapping tool opens. "
+                        + "The bundle's web page draws them under the photos. A track "
+                        + "shows everywhere the drive went, start and finish included."
+                    : "Only the photos and where each was taken. Switch this on to send "
+                        + "the routes of the drives as well."
+            )
+        }
+    }
+
+    private var driveCount: Int { Set(selected.map(\.recordingID)).count }
 
     private var sizeSection: some View {
         Section {
@@ -481,8 +508,9 @@ struct ExportBundleView: View {
                 output == .bundle
                     ? "One zip: the photos, a manifest of everything known about each "
                         + "one — its tag, when it was taken, where the subject is and "
-                        + "where the vehicle was — and the tag schemes. Send it to "
-                        + "Google Drive or anywhere else the share sheet reaches."
+                        + "where the vehicle was — the tag schemes, the drive tracks and "
+                        + "a viewer page. Send it to Google Drive, AirDrop it to another "
+                        + "iPhone or iPad, or anywhere else the share sheet reaches."
                     : "One PDF, ready to email or print. It carries the pictures and "
                         + "their captions, not the coordinates and the tag vocabulary — "
                         + "export the bundle when something on a desktop has to read it."
@@ -495,6 +523,8 @@ struct ExportBundleView: View {
         guard !photos.isEmpty else { return }
 
         let items = PhotoBundleExporter.items(for: photos, in: app)
+        let drives = PhotoBundleExporter.drives(for: photos, in: app)
+        let tracks = includeTracks
         let schemes = app.settings.tagSchemes
         let resize = resizePhotos
         let layout: PhotoBundle.Layout = flattenImages ? .flat : .byDrive
@@ -531,6 +561,8 @@ struct ExportBundleView: View {
                             application: application,
                             resizePhotos: resize,
                             layout: layout,
+                            drives: drives,
+                            includeTracks: tracks,
                             to: destination,
                             progress: report
                         )
@@ -688,6 +720,7 @@ struct ExportBundleView: View {
             "\(includesUntagged)",
             "\(resizePhotos)",
             "\(flattenImages)",
+            "\(includeTracks)",
             output.rawValue,
             "\(app.history.observations.count)",
             "\(app.store.recordings.count)",

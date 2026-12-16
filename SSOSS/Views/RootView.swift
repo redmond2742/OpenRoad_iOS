@@ -74,6 +74,39 @@ struct RootView: View {
             app.refreshPendingCounts()
             app.refreshCoverage()
         }
+        // A bundle's zip tapped in Mail, Messages, AirDrop or Files and opened
+        // in OpenRoad. Unpacked and then opened on the Process tab, unless a
+        // drive is being recorded, when it waits under Process › Bundles.
+        .onOpenURL { url in
+            guard url.isFileURL else { return }
+            let open = !app.isDriving
+            if open { selection = .process }
+            Task { await app.sharedBundles.importBundle(from: url, open: open) }
+        }
+        .overlay(alignment: .bottom) {
+            if app.sharedBundles.isImporting {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Opening bundle…").font(.subheadline.weight(.medium))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(.regularMaterial, in: Capsule())
+                .padding(.bottom, 70)
+                .transition(.opacity)
+            }
+        }
+        .alert(
+            "Could not open the bundle",
+            isPresented: Binding(
+                get: { app.sharedBundles.importError != nil },
+                set: { if !$0 { app.sharedBundles.importError = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(app.sharedBundles.importError ?? "")
+        }
     }
 }
 

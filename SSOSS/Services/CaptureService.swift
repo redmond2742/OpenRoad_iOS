@@ -6,6 +6,7 @@
 import AVFoundation
 import CoreMedia
 import Foundation
+import SSOSSKit
 import UIKit
 
 /// The camera, and the one number that makes this app work: the wall-clock
@@ -18,7 +19,17 @@ import UIKit
 @MainActor
 final class CaptureService: NSObject, ObservableObject {
 
+    /// Whether a movie file is being written right now.
     @Published private(set) var isRecording = false
+
+    /// Whether a drive wants footage, whether or not the camera is giving it
+    /// any at this moment.
+    ///
+    /// Not the same as `isRecording`. Pressing the power button takes the
+    /// camera away and ends the file, but the drive is still filming: when the
+    /// phone is unlocked a new piece starts by itself. This stays true across
+    /// that whole stretch and goes false only when the drive is stopped.
+    @Published private(set) var isFilmingDrive = false
     @Published private(set) var isSessionRunning = false
     @Published private(set) var permission: Permission = .unknown
     @Published var lastError: String?
@@ -41,10 +52,14 @@ final class CaptureService: NSObject, ObservableObject {
         case otherApp
         /// The device is too hot, or otherwise under pressure, to film.
         case systemPressure
+        /// The screen is locked, or OpenRoad is no longer the app on screen.
+        /// iOS lends the camera to no app at all in the background.
+        case background
         case other
 
         init(reason: AVCaptureSession.InterruptionReason?) {
             switch reason {
+            case .videoDeviceNotAvailableInBackground: self = .background
             case .videoDeviceNotAvailableWithMultipleForegroundApps: self = .multitasking
             case .videoDeviceInUseByAnotherClient, .audioDeviceInUseByAnotherClient:
                 self = .otherApp
@@ -111,10 +126,44 @@ final class CaptureService: NSObject, ObservableObject {
     private var rotationCoordinator: Any?
     private var rotationObservers: [NSKeyValueObservation] = []
 
-    /// Set when recording actually starts, from the capture clock.
+    /// Set when the drive's first file actually starts, from the capture
+    /// clock. Nil until then.
     private(set) var videoStartWallClock: Date?
     private var stopContinuation: CheckedContinuation<URL?, Never>?
-    private var currentURL: URL?
+
+    /// One drive's filming, from Record to Stop, however many files it takes.
+    private struct Take {
+        /// The drive's own `video.mov`.
+        let firstURL: URL
+        /// Frozen at the start: every piece must have the dimensions of the
+        /// first, or they cannot be joined into one movie.
+        let angle: CGFloat
+        /// Stop was pressed. Nothing more is started.
+        var stopRequested = false
+        /// Filming hit something a fresh file would hit again — a full disk —
+        /// so it is not restarted.
+        var halted = false
+    }
+
+    private var take: Take?
+
+    /// Pieces this drive filmed after the first, in order.
+    private(set) var parts: [VideoPart] = []
+
+    /// Told about each new piece as it starts, so the drive's manifest can
+    /// list it before anything else can go wrong.
+    var onPartStarted: ((VideoPart) -> Void)?
+
+    /// A file has been asked for and has not started yet.
+    private var isStartingFile = false
+
+    /// When the file being written now started, to tell a file the camera
+    /// gave up on at once from one that ran until the screen was locked.
+    private var fileStartedAt: Date?
+
+    /// Files in a row that failed within moments of starting. A camera that
+    /// keeps doing that would otherwise be restarted forever.
+    private var quickFailures = 0
 
     override init() {
         super.init()
@@ -124,10 +173,11 @@ final class CaptureService: NSObject, ObservableObject {
     /// Watch for the camera being taken away and given back.
     ///
     /// The session resumes by itself when the interruption ends — returning
-    /// to full screen is enough — so this only has to say what is happening
-    /// in the meantime. A recording in progress does not restart: its movie
-    /// was finalised when the frames stopped, and because it is fragmented it
-    /// plays up to that moment. The drive itself carries on.
+    /// to full screen, or unlocking the phone, is enough. The file being
+    /// written when the camera went away was finalised then, and because it is
+    /// fragmented it plays up to that moment. A drive still under way starts a
+    /// new piece the moment the camera is back; the pieces are joined into one
+    /// movie when the drive stops.
     private func observeInterruptions() {
         let center = NotificationCenter.default
         interruptionObservers = [
@@ -143,7 +193,19 @@ final class CaptureService: NSObject, ObservableObject {
                 forName: AVCaptureSession.interruptionEndedNotification,
                 object: session, queue: .main
             ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.interruption = nil }
+                MainActor.assumeIsolated {
+                    self?.interruption = nil
+                    self?.resumeFilmingIfNeeded()
+                }
+            },
+            // Belt and braces for the power button: the session's own
+            // interruption-ended can arrive before the app is active again,
+            // when a new file cannot start yet.
+            center.addObserver(
+                forName: UIApplication.didBecomeActiveNotification,
+                object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.resumeFilmingIfNeeded() }
             },
         ]
     }
@@ -357,16 +419,57 @@ final class CaptureService: NSObject, ObservableObject {
     /// for the duration of a recording. Turning the phone mid-drive must not
     /// produce a file half of which is sideways.
     private func updateCaptureAngle(_ angle: CGFloat) {
-        guard !isRecording else { return }
+        // The whole drive, not just while a file is open: a piece filmed after
+        // the phone was unlocked has to match the first.
+        guard take == nil else { return }
         captureRotationAngle = angle
     }
 
     // MARK: - Recording
 
+    /// Start filming a drive into `url`, its `video.mov`.
     func startRecording(to url: URL) {
-        guard !isRecording else { return }
-        currentURL = url
-        let angle = captureRotationAngle
+        guard take == nil else { return }
+        // Cleared so a drive whose first file never starts cannot inherit the
+        // first frame of whichever drive filmed last.
+        videoStartWallClock = nil
+        parts = []
+        quickFailures = 0
+        take = Take(firstURL: url, angle: captureRotationAngle)
+        isFilmingDrive = true
+        startFile(url, isFirst: true, attempt: 0)
+    }
+
+    /// Open the next piece, if the drive still wants footage and the camera
+    /// is there to give it.
+    ///
+    /// Called when the camera comes back after the screen was locked, when
+    /// the app becomes active again, and when a file ends without being asked
+    /// to. Each guard below is one of the reasons this would be wrong.
+    private func resumeFilmingIfNeeded(attempt: Int = 0) {
+        guard let take, !take.stopRequested, !take.halted,
+              !isRecording, !isStartingFile, interruption == nil,
+              UIApplication.shared.applicationState == .active
+        else { return }
+        startFile(nextPartURL(after: take.firstURL), isFirst: false, attempt: attempt)
+    }
+
+    /// The first part name with no file yet, so nothing filmed is ever
+    /// written over.
+    private func nextPartURL(after first: URL) -> URL {
+        let directory = first.deletingLastPathComponent()
+        var index = parts.count
+        while true {
+            let url = directory.appendingPathComponent(VideoJoin.partFileName(index))
+            if !FileManager.default.fileExists(atPath: url.path) { return url }
+            index += 1
+        }
+    }
+
+    private func startFile(_ url: URL, isFirst: Bool, attempt: Int) {
+        guard let angle = take?.angle else { return }
+        isStartingFile = true
+        fileStartedAt = nil
         sessionQueue.async { [weak self] in
             guard let self else { return }
 
@@ -376,10 +479,11 @@ final class CaptureService: NSObject, ObservableObject {
             // there is no camera to connect — and on a device it is the same
             // answer as the missing-camera alert, said in time to be useful.
             guard let connection = self.output.connection(with: .video),
-                  connection.isActive, connection.isEnabled
+                  connection.isActive, connection.isEnabled, self.session.isRunning,
+                  !self.output.isRecording
             else {
                 Task { @MainActor in
-                    self.lastError = "No camera is available to record from."
+                    self.fileDidNotStart(isFirst: isFirst, attempt: attempt)
                 }
                 return
             }
@@ -393,7 +497,8 @@ final class CaptureService: NSObject, ObservableObject {
             // leaves a multi-gigabyte file that no player will open, and an
             // hour of driving is gone. Fragmenting writes a playable index as it
             // goes, so an interrupted recording loses at most the last few
-            // seconds instead of all of it.
+            // seconds instead of all of it. It is also what keeps the footage
+            // up to the moment the power button was pressed.
             //
             // The cost is a small amount of extra data per fragment, which is
             // nothing against the size of 1080p video.
@@ -403,14 +508,66 @@ final class CaptureService: NSObject, ObservableObject {
         }
     }
 
+    private func fileDidNotStart(isFirst: Bool, attempt: Int) {
+        isStartingFile = false
+        if let continuation = stopContinuation {
+            stopContinuation = nil
+            endTake()
+            continuation.resume(returning: nil)
+            return
+        }
+        if isFirst {
+            lastError = "No camera is available to record from."
+            endTake()
+            return
+        }
+        // Just unlocked: the camera can take a moment to be ready again.
+        // Try for a few seconds, then wait for the next time it comes back.
+        guard attempt < 10 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            MainActor.assumeIsolated { self?.resumeFilmingIfNeeded(attempt: attempt + 1) }
+        }
+    }
+
+    private func endTake() {
+        take = nil
+        isFilmingDrive = false
+    }
+
     /// Stop, and resolve once the file is finalised.
+    ///
+    /// Resolves with the drive's `video.mov` when it was written, or nil. The
+    /// pieces filmed after a locked screen are in `parts`.
     func stopRecording() async -> URL? {
-        guard isRecording else { return nil }
+        guard take != nil else { return nil }
+        take?.stopRequested = true
+
+        // Between pieces — the screen was locked and nothing has started since.
+        guard isRecording || isStartingFile else {
+            let first = take?.firstURL
+            endTake()
+            return first.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+        }
+
         return await withCheckedContinuation { continuation in
             stopContinuation = continuation
-            sessionQueue.async { [weak self] in
-                self?.output.stopRecording()
+            // A file still starting is stopped the moment it starts instead.
+            if isRecording {
+                sessionQueue.async { [weak self] in
+                    self?.output.stopRecording()
+                }
             }
+        }
+    }
+
+    /// Whether a file ended for a reason a new file would run straight into.
+    private nonisolated static func isTerminal(_ error: Error) -> Bool {
+        guard let error = error as? AVError else { return false }
+        switch error.code {
+        case .diskFull, .maximumFileSizeReached, .maximumDurationReached:
+            return true
+        default:
+            return false
         }
     }
 }
@@ -455,8 +612,24 @@ extension CaptureService: AVCaptureFileOutputRecordingDelegate {
         let wallClockNow = Date()
 
         Task { @MainActor in
-            self.videoStartWallClock = wallClockNow
+            self.isStartingFile = false
             self.isRecording = true
+            self.fileStartedAt = wallClockNow
+            guard let take = self.take else {
+                // The drive ended while this was starting.
+                self.sessionQueue.async { [weak self] in self?.output.stopRecording() }
+                return
+            }
+            if fileURL == take.firstURL {
+                self.videoStartWallClock = wallClockNow
+            } else {
+                let part = VideoPart(fileName: fileURL.lastPathComponent, startedAt: wallClockNow)
+                self.parts.append(part)
+                self.onPartStarted?(part)
+            }
+            if take.stopRequested {
+                self.sessionQueue.async { [weak self] in self?.output.stopRecording() }
+            }
         }
     }
 
@@ -466,15 +639,52 @@ extension CaptureService: AVCaptureFileOutputRecordingDelegate {
         from connections: [AVCaptureConnection],
         error: Error?
     ) {
+        // An error is not necessarily a lost file. When the camera is taken
+        // away — the power button, above all — the movie is finalised and
+        // perfectly playable, and AVFoundation still reports an error, with
+        // this key set to say the file is fine.
+        let finished = error.map {
+            ($0 as NSError).userInfo[AVErrorRecordingSuccessfullyFinishedKey] as? Bool ?? false
+        } ?? true
+        let terminal = error.map(Self.isTerminal) ?? false
+
         Task { @MainActor in
             self.isRecording = false
-            if let error {
-                self.lastError = "Recording failed: \(error.localizedDescription)"
-                self.stopContinuation?.resume(returning: nil)
-            } else {
-                self.stopContinuation?.resume(returning: outputFileURL)
+            self.isStartingFile = false
+
+            if let continuation = self.stopContinuation {
+                // Stop was pressed.
+                self.stopContinuation = nil
+                self.endTake()
+                if !finished, let error {
+                    self.lastError = "Recording failed: \(error.localizedDescription)"
+                }
+                continuation.resume(returning: finished ? outputFileURL : nil)
+                return
             }
-            self.stopContinuation = nil
+
+            // Not asked for: the camera went away mid-drive. What was filmed
+            // is kept, and filming picks up again as soon as it can.
+            if terminal {
+                self.take?.halted = true
+                if let error {
+                    let reason = error.localizedDescription
+                        .trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+                    self.lastError = "Filming stopped: \(reason). "
+                        + "The GPS track is still recording."
+                }
+                return
+            }
+            let lasted = self.fileStartedAt.map { Date().timeIntervalSince($0) } ?? 0
+            self.fileStartedAt = nil
+            self.quickFailures = error != nil && lasted < 2 ? self.quickFailures + 1 : 0
+            if self.quickFailures >= 3 {
+                self.take?.halted = true
+                self.lastError = "Filming stopped: the camera kept failing to start. "
+                    + "The GPS track is still recording."
+                return
+            }
+            self.resumeFilmingIfNeeded()
         }
     }
 }
