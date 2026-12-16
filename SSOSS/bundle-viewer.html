@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenRoad bundle viewer</title>
+<!--
+  OpenRoad bundle viewer.
+
+  Travels inside every photo bundle as index.html. Opened from the unzipped
+  folder it reads viewer-data.js beside it; opened anywhere else (or hosted on a
+  web server) it asks for the bundle's .zip and reads it in the browser. Nothing
+  is uploaded: the only network request it can make is for street-map tiles, and
+  only after the "Street map" switch is turned on.
+-->
+<style>
+  :root {
+    --bg: #f5f5f7; --panel: #ffffff; --text: #1c1c1e; --muted: #6e6e73;
+    --line: #d9d9de; --accent: #0a7f6f; --chip: #ececf0; --track: #3a6fd8;
+    --shadow: 0 1px 3px rgba(0,0,0,.12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111113; --panel: #1c1c1f; --text: #f2f2f5; --muted: #9a9aa2;
+      --line: #333338; --accent: #34c2ac; --chip: #2a2a2f; --track: #6d9bff;
+      --shadow: 0 1px 3px rgba(0,0,0,.5);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg); color: var(--text);
+    display: flex; flex-direction: column;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  header h1 { font-size: 17px; margin: 0; }
+  header .meta { color: var(--muted); font-size: 13px; }
+  header .spacer { flex: 1; }
+  button, .button {
+    font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--text);
+    padding: 5px 12px; border-radius: 8px; cursor: pointer;
+  }
+  button:hover, .button:hover { border-color: var(--accent); }
+  label.switch { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; }
+  #filters {
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  #filters .group-label { color: var(--muted); font-size: 12px; margin: 0 4px 0 8px; }
+  #filters .group-label:first-child { margin-left: 0; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; border: 1px solid transparent;
+    background: var(--chip); color: var(--text); padding: 3px 10px; border-radius: 999px;
+    cursor: pointer; user-select: none; font-size: 13px;
+  }
+  .chip.off { opacity: .4; }
+  .chip .dot { width: 9px; height: 9px; border-radius: 50%; }
+  .chip .count { color: var(--muted); font-size: 12px; }
+  #search {
+    margin-left: auto; font: inherit; padding: 4px 10px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text); min-width: 220px;
+  }
+  main { flex: 1; display: flex; min-height: 0; }
+  #mapPane { position: relative; flex: 1 1 45%; min-width: 0; border-right: 1px solid var(--line); }
+  #map { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+  #map.dragging { cursor: grabbing; }
+  #mapNote {
+    position: absolute; left: 8px; bottom: 6px; font-size: 11px; color: var(--muted);
+    background: var(--panel); padding: 2px 6px; border-radius: 4px; opacity: .9;
+  }
+  #mapNote a { color: inherit; }
+  #mapButtons { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 4px; }
+  #mapButtons button { width: 32px; height: 32px; padding: 0; font-size: 17px; box-shadow: var(--shadow); }
+  #galleryPane { flex: 1 1 55%; overflow: auto; padding: 12px 16px; min-width: 0; }
+  #gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+  .card {
+    background: var(--panel); border-radius: 10px; overflow: hidden; box-shadow: var(--shadow);
+    cursor: pointer; display: flex; flex-direction: column; border: 2px solid transparent;
+  }
+  .card:hover, .card.hot { border-color: var(--accent); }
+  .card .thumb { aspect-ratio: 16 / 10; background: var(--chip); position: relative; }
+  .card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .card .badge {
+    position: absolute; left: 6px; top: 6px; font-size: 11px; font-weight: 600; color: #fff;
+    padding: 2px 7px; border-radius: 999px; background: #8e8e93;
+  }
+  .card .flag { position: absolute; right: 6px; top: 6px; font-size: 11px; color: #fff;
+    background: rgba(0,0,0,.55); padding: 2px 6px; border-radius: 999px; }
+  .card .text { padding: 7px 9px 9px; }
+  .card .caption { font-weight: 600; font-size: 13px; }
+  .card .detail { color: var(--muted); font-size: 12px; }
+  #empty { color: var(--muted); padding: 40px 0; text-align: center; display: none; }
+  #drop {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: var(--bg); z-index: 20; padding: 24px;
+  }
+  #drop .box {
+    max-width: 520px; text-align: center; border: 2px dashed var(--line); border-radius: 16px;
+    padding: 40px 32px; background: var(--panel);
+  }
+  #drop.over .box { border-color: var(--accent); }
+  #drop h2 { margin: 0 0 8px; }
+  #drop p { color: var(--muted); }
+  #drop .error { color: #d93d3d; margin-top: 12px; white-space: pre-wrap; }
+  #lightbox {
+    position: fixed; inset: 0; background: rgba(0,0,0,.88); display: none; z-index: 30;
+    color: #f2f2f5;
+  }
+  #lightbox.open { display: flex; }
+  #lightbox .stage { flex: 1; display: flex; align-items: center; justify-content: center; min-width: 0; padding: 16px; }
+  #lightbox .stage img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  #lightbox aside {
+    width: 340px; max-width: 40vw; background: #1c1c1f; padding: 18px; overflow: auto;
+    border-left: 1px solid #333;
+  }
+  #lightbox aside h3 { margin: 0 0 4px; font-size: 16px; }
+  #lightbox aside .muted { color: #9a9aa2; }
+  #lightbox dl { margin: 14px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 13px; }
+  #lightbox dt { color: #9a9aa2; }
+  #lightbox dd { margin: 0; word-break: break-word; }
+  #lightbox a { color: #6fd3c2; }
+  #lightbox .nav { position: absolute; top: 50%; transform: translateY(-50%); font-size: 26px;
+    background: rgba(255,255,255,.12); color: #fff; border: none; width: 44px; height: 64px; }
+  #lightbox .prev { left: 8px; }
+  #lightbox .next { right: 356px; }
+  #lightbox .close { position: absolute; top: 10px; right: 356px; background: rgba(255,255,255,.12);
+    color: #fff; border: none; font-size: 18px; width: 36px; height: 36px; border-radius: 50%; }
+  .tagpill { display: inline-block; padding: 2px 9px; border-radius: 999px; color: #fff; font-weight: 600; font-size: 12px; }
+  @media (max-width: 860px) {
+    main { flex-direction: column; }
+    #mapPane { flex: 0 0 42vh; border-right: none; border-bottom: 1px solid var(--line); }
+    #lightbox { flex-direction: column; }
+    #lightbox aside { width: auto; max-width: none; max-height: 40vh; border-left: none; }
+    #lightbox .next, #lightbox .close { right: 8px; }
+    #search { min-width: 0; flex: 1 1 100%; margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">OpenRoad bundle</h1>
+  <span class="meta" id="meta"></span>
+  <span class="spacer"></span>
+  <label class="switch" title="Loads map tiles from openstreetmap.org">
+    <input type="checkbox" id="streetMap"> Street map
+  </label>
+  <button id="openOther" type="button">Open another bundle…</button>
+</header>
+<div id="filters"></div>
+<main>
+  <div id="mapPane">
+    <canvas id="map"></canvas>
+    <div id="mapButtons">
+      <button type="button" id="zoomIn" title="Zoom in">+</button>
+      <button type="button" id="zoomOut" title="Zoom out">−</button>
+      <button type="button" id="zoomFit" title="Show everything">⤢</button>
+    </div>
+    <div id="mapNote"></div>
+  </div>
+  <div id="galleryPane">
+    <div id="gallery"></div>
+    <div id="empty">No photos match these filters.</div>
+  </div>
+</main>
+
+<div id="drop">
+  <div class="box">
+    <h2>Open an OpenRoad bundle</h2>
+    <p>Drop the bundle's <b>.zip</b> here, or choose it. It is read in this browser and never uploaded.</p>
+    <button type="button" id="choose">Choose bundle…</button>
+    <input type="file" id="file" accept=".zip,application/zip" hidden>
+    <div class="error" id="dropError"></div>
+  </div>
+</div>
+
+<div id="lightbox" role="dialog" aria-modal="true">
+  <div class="stage"><img id="lbImage" alt=""></div>
+  <aside id="lbInfo"></aside>
+  <button class="nav prev" type="button" id="lbPrev" title="Previous (←)">‹</button>
+  <button class="nav next" type="button" id="lbNext" title="Next (→)">›</button>
+  <button class="close" type="button" id="lbClose" title="Close (Esc)">✕</button>
+</div>
+
+<script>
+"use strict";
+
+// ---------------------------------------------------------------------------
+// Vocabulary shared with the app
+// ---------------------------------------------------------------------------
+
+const KIND_TITLES = {
+  sightDistance: "Sight distance", signal: "Signal images",
+  pavement: "Pavement", asset: "Assets",
+};
+const TAG_COLORS = {
+  green: "#29b570", red: "#db3d3d", grey: "#8c8c94", amber: "#e8a317",
+  blue: "#337adb", purple: "#8254c7", teal: "#21a1a3", orange: "#e67d21",
+};
+const ROLE_COLORS = { ok: TAG_COLORS.green, problem: TAG_COLORS.red, indeterminate: TAG_COLORS.grey };
+const UNTAGGED_COLOR = "#b4b4bb";
+const UNTAGGED = "__untagged__";
+
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+
+let bundle = null;      // { manifest, schemes, tracks: {id: [[lat, lon]]}, urlFor(entry) }
+let photos = [];        // manifest entries plus derived fields
+let visible = [];       // after filters
+const offKinds = new Set();
+const offTags = new Set();
+let query = "";
+let hotIndex = -1;      // photo highlighted from the gallery
+let lightboxIndex = -1; // index into `visible`
+
+const $ = (id) => document.getElementById(id);
+
+function esc(text) {
+  return String(text ?? "").replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+
+function formatDate(iso) {
+  if (!iso) return "";
+  const date = new Date(iso);
+  return isNaN(date) ? String(iso) : date.toLocaleString(undefined, {
+    year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit",
+  });
+}
+
+function tagInfo(entry) {
+  if (!entry.tag) return { key: UNTAGGED, label: "Not yet tagged", color: UNTAGGED_COLOR };
+  const scheme = bundle.schemes && bundle.schemes[entry.kind];
+  const defined = scheme && (scheme.tags || []).find((t) => t.id === entry.tag.id);
+  const color = (defined && TAG_COLORS[defined.color]) || ROLE_COLORS[entry.tag.role] || TAG_COLORS.grey;
+  return { key: entry.tag.id, label: entry.tag.label || entry.tag.id, color };
+}
+
+function where(entry) {
+  return entry.cameraLocation || entry.subjectLocation || null;
+}
+
+// ---------------------------------------------------------------------------
+// Loading
+// ---------------------------------------------------------------------------
+
+function load(data) {
+  bundle = data;
+  const manifest = data.manifest;
+  if (!manifest || manifest.format !== "openroad.photo-bundle") {
+    throw new Error("This zip is not an OpenRoad photo bundle (no OpenRoad manifest.json).");
+  }
+  photos = (manifest.photos || []).map((entry, index) => {
+    const tag = tagInfo(entry);
+    return {
+      ...entry, index, tagKey: tag.key, tagLabel: tag.label, tagColor: tag.color,
+      search: [entry.caption, entry.detail, tag.label, entry.tag && entry.tag.note,
+        entry.approach && entry.approach.streetNames.join(" "),
+        entry.approach && String(entry.approach.signalNumber),
+        entry.asset && entry.asset.name].filter(Boolean).join(" ").toLowerCase(),
+    };
+  });
+  photos.sort((a, b) => String(a.observedAt).localeCompare(String(b.observedAt)));
+
+  offKinds.clear(); offTags.clear(); query = ""; $("search") && ($("search").value = "");
+
+  const drives = manifest.drives || [];
+  $("title").textContent = "OpenRoad bundle";
+  const parts = [
+    `${photos.length} photo${photos.length === 1 ? "" : "s"}`,
+    drives.length ? `${drives.length} drive${drives.length === 1 ? "" : "s"}` : null,
+    `exported ${formatDate(manifest.exportedAt)}`,
+    manifest.application,
+  ].filter(Boolean);
+  $("meta").textContent = parts.join(" · ");
+  document.title = `OpenRoad bundle · ${photos.length} photos`;
+
+  buildFilters();
+  applyFilters();
+  $("drop").style.display = "none";
+  map.fit();
+}
+
+/** The unzipped folder: viewer-data.js has already set window.OPENROAD_BUNDLE. */
+function loadFromFolder() {
+  const data = window.OPENROAD_BUNDLE;
+  load({ ...data, urlFor: (entry) => encodeURI(entry.file).replace(/#/g, "%23").replace(/\?/g, "%3F") });
+}
+
+// --- A small zip reader: stored and deflated entries, as the app writes them.
+
+async function readZip(file) {
+  const u16 = (v, o) => v.getUint16(o, true);
+  const u32 = (v, o) => v.getUint32(o, true);
+  const bytes = async (start, end) => new DataView(await file.slice(start, end).arrayBuffer());
+
+  const tailStart = Math.max(0, file.size - 65557);
+  const tail = await bytes(tailStart, file.size);
+  let eocd = -1;
+  for (let i = tail.byteLength - 22; i >= 0; i--) {
+    if (u32(tail, i) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error("That file is not a zip archive.");
+  const count = u16(tail, eocd + 10);
+  const cdSize = u32(tail, eocd + 12);
+  const cdOffset = u32(tail, eocd + 16);
+  if (cdOffset === 0xffffffff || count === 0xffff) {
+    throw new Error("This zip is larger than this viewer can read (ZIP64).");
+  }
+
+  const cd = await bytes(cdOffset, cdOffset + cdSize);
+  const decoder = new TextDecoder();
+  const entries = new Map();
+  let p = 0;
+  for (let i = 0; i < count && p + 46 <= cd.byteLength; i++) {
+    if (u32(cd, p) !== 0x02014b50) throw new Error("The zip's directory is damaged.");
+    const method = u16(cd, p + 10);
+    const compressed = u32(cd, p + 20);
+    const nameLength = u16(cd, p + 28);
+    const extraLength = u16(cd, p + 30);
+    const commentLength = u16(cd, p + 32);
+    const offset = u32(cd, p + 42);
+    const name = decoder.decode(new Uint8Array(cd.buffer, cd.byteOffset + p + 46, nameLength));
+    if (!name.endsWith("/")) entries.set(name, { name, method, compressed, offset });
+    p += 46 + nameLength + extraLength + commentLength;
+  }
+
+  async function blob(name, type) {
+    const entry = entries.get(name);
+    if (!entry) return null;
+    const header = await bytes(entry.offset, entry.offset + 30);
+    const start = entry.offset + 30 + u16(header, 26) + u16(header, 28);
+    const raw = file.slice(start, start + entry.compressed, type);
+    if (entry.method === 0) return raw;
+    if (entry.method === 8) {
+      if (typeof DecompressionStream === "undefined") {
+        throw new Error("This browser cannot unpack compressed zip entries. Try a current Chrome, Edge, Firefox or Safari.");
+      }
+      const stream = raw.stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      return new Blob([await new Response(stream).arrayBuffer()], { type });
+    }
+    throw new Error(`${name} uses a compression method this viewer cannot read.`);
+  }
+
+  return { names: [...entries.keys()], blob };
+}
+
+function parseGPX(text) {
+  const xml = new DOMParser().parseFromString(text, "application/xml");
+  const points = [];
+  for (const node of xml.getElementsByTagName("trkpt")) {
+    const lat = parseFloat(node.getAttribute("lat"));
+    const lon = parseFloat(node.getAttribute("lon"));
+    if (isFinite(lat) && isFinite(lon)) points.push([lat, lon]);
+  }
+  return points;
+}
+
+async function loadZip(file) {
+  $("dropError").textContent = "";
+  try {
+    const zip = await readZip(file);
+    const manifests = zip.names
+      .filter((n) => (n === "manifest.json" || n.endsWith("/manifest.json")) && !n.includes("__MACOSX"))
+      .sort((a, b) => a.length - b.length);
+    if (!manifests.length) throw new Error("This zip is not an OpenRoad photo bundle (no manifest.json).");
+    const root = manifests[0].slice(0, -"manifest.json".length);
+
+    const manifest = JSON.parse(await (await zip.blob(root + "manifest.json")).text());
+    let schemes = null;
+    const schemesBlob = await zip.blob(root + "tag-schemes.json");
+    if (schemesBlob) { try { schemes = JSON.parse(await schemesBlob.text()); } catch (_) { schemes = null; } }
+
+    const tracks = {};
+    for (const drive of manifest.drives || []) {
+      if (!drive.track) continue;
+      const gpx = await zip.blob(root + drive.track);
+      if (gpx) tracks[drive.recordingID] = parseGPX(await gpx.text());
+    }
+
+    // Object URLs made up front: a stored image is only a slice of the file,
+    // so this costs nothing until the browser actually draws it.
+    const urls = new Map();
+    for (const entry of manifest.photos || []) {
+      const image = await zip.blob(root + entry.file, "image/jpeg");
+      if (image) urls.set(entry.file, URL.createObjectURL(image));
+    }
+    if (bundle && bundle.revoke) bundle.revoke();
+    load({
+      manifest, schemes, tracks,
+      urlFor: (entry) => urls.get(entry.file) || "",
+      revoke: () => urls.forEach((u) => URL.revokeObjectURL(u)),
+    });
+  } catch (error) {
+    $("drop").style.display = "flex";
+    $("dropError").textContent = error.message || String(error);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Filters and gallery
+// ---------------------------------------------------------------------------
+
+function buildFilters() {
+  const bar = $("filters");
+  bar.innerHTML = "";
+
+  const kinds = new Map();
+  const tags = new Map();
+  for (const photo of photos) {
+    kinds.set(photo.kind, (kinds.get(photo.kind) || 0) + 1);
+    const tag = tags.get(photo.tagKey) || { label: photo.tagLabel, color: photo.tagColor, count: 0 };
+    tag.count++;
+    tags.set(photo.tagKey, tag);
+  }
+
+  const label = (text) => {
+    const span = document.createElement("span");
+    span.className = "group-label";
+    span.textContent = text;
+    bar.appendChild(span);
+  };
+  const chip = (text, count, color, set, key) => {
+    const el = document.createElement("span");
+    el.className = "chip" + (set.has(key) ? " off" : "");
+    el.innerHTML = (color ? `<span class="dot" style="background:${color}"></span>` : "")
+      + `${esc(text)} <span class="count">${count}</span>`;
+    el.title = "Click to show or hide. Alt-click to show only this.";
+    el.addEventListener("click", (event) => {
+      if (event.altKey) {
+        const all = set === offKinds ? [...kinds.keys()] : [...tags.keys()];
+        set.clear();
+        all.filter((k) => k !== key).forEach((k) => set.add(k));
+      } else if (set.has(key)) {
+        set.delete(key);
+      } else {
+        set.add(key);
+      }
+      buildFilters();
+      applyFilters();
+    });
+    bar.appendChild(el);
+  };
+
+  if (kinds.size > 1) {
+    label("Kind");
+    for (const [kind, count] of kinds) chip(KIND_TITLES[kind] || kind, count, null, offKinds, kind);
+  }
+  label("Tag");
+  const ordered = [...tags.entries()].sort((a, b) => {
+    if (a[0] === UNTAGGED) return 1;
+    if (b[0] === UNTAGGED) return -1;
+    return a[1].label.localeCompare(b[1].label);
+  });
+  for (const [key, tag] of ordered) chip(tag.label, tag.count, tag.color, offTags, key);
+
+  const search = document.createElement("input");
+  search.id = "search";
+  search.type = "search";
+  search.placeholder = "Street, signal number, note…";
+  search.value = query;
+  search.addEventListener("input", () => { query = search.value.trim().toLowerCase(); applyFilters(); });
+  bar.appendChild(search);
+}
+
+function applyFilters() {
+  visible = photos.filter((p) => !offKinds.has(p.kind) && !offTags.has(p.tagKey)
+    && (!query || p.search.includes(query)));
+  renderGallery();
+  map.draw();
+}
+
+function renderGallery() {
+  const gallery = $("gallery");
+  gallery.innerHTML = "";
+  $("empty").style.display = visible.length ? "none" : "block";
+  const fragment = document.createDocumentFragment();
+  visible.forEach((photo, i) => {
+    const card = document.createElement("div");
+    card.className = "card";
+    card.innerHTML = `
+      <div class="thumb">
+        <img loading="lazy" alt="" src="${esc(bundle.urlFor(photo))}">
+        <span class="badge" style="background:${photo.tagColor}">${esc(photo.tagLabel)}</span>
+        ${photo.isMarkedUp ? '<span class="flag">Marked up</span>' : ""}
+      </div>
+      <div class="text">
+        <div class="caption">${esc(photo.caption)}</div>
+        <div class="detail">${esc(photo.detail)}</div>
+        <div class="detail">${esc(formatDate(photo.observedAt))}</div>
+      </div>`;
+    card.addEventListener("click", () => openLightbox(i));
+    card.addEventListener("mouseenter", () => { hotIndex = photo.index; map.draw(); });
+    card.addEventListener("mouseleave", () => { hotIndex = -1; map.draw(); });
+    fragment.appendChild(card);
+  });
+  gallery.appendChild(fragment);
+}
+
+// ---------------------------------------------------------------------------
+// Lightbox
+// ---------------------------------------------------------------------------
+
+function openLightbox(i) {
+  if (!visible.length) return;
+  lightboxIndex = (i + visible.length) % visible.length;
+  const photo = visible[lightboxIndex];
+  $("lbImage").src = bundle.urlFor(photo);
+  $("lbImage").alt = photo.caption || "";
+
+  const rows = [];
+  const row = (term, value) => { if (value) rows.push(`<dt>${esc(term)}</dt><dd>${value}</dd>`); };
+  const place = (point) => point
+    ? `<a href="https://www.openstreetmap.org/?mlat=${point.latitude}&mlon=${point.longitude}#map=19/${point.latitude}/${point.longitude}" target="_blank" rel="noopener">${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}</a>`
+    : "";
+
+  row("Kind", esc(KIND_TITLES[photo.kind] || photo.kind));
+  row("Taken", esc(formatDate(photo.observedAt)));
+  if (photo.tag) {
+    row("Tagged", esc(formatDate(photo.tag.reviewedAt)) + (photo.tag.amendedAt ? ` (amended ${esc(formatDate(photo.tag.amendedAt))})` : ""));
+    row("Note", esc(photo.tag.note));
+  }
+  if (photo.approach) {
+    const a = photo.approach;
+    row("Signal", esc(`#${a.signalNumber}` + (a.legName ? ` · ${a.legName}` : "")));
+    row("Streets", esc((a.streetNames || []).filter(Boolean).join(" & ")));
+    row("Distance", esc(`${Math.round(a.sightDistanceFeet)} ft` + (a.postedSpeedMph ? ` · ${a.postedSpeedMph} mph posted` : "")));
+  }
+  if (photo.pavement) row("Pavement", esc(`${photo.pavement.severity} · peak ${photo.pavement.peakG.toFixed(2)} g`));
+  if (photo.asset) row("Asset", esc(photo.asset.name + (photo.asset.type ? ` (${photo.asset.type})` : "")));
+  row("Vehicle at", place(photo.cameraLocation));
+  row("Subject at", place(photo.subjectLocation));
+  if (photo.isMarkedUp) row("Markup", "Shapes drawn on this copy; the original is unaltered");
+  row("File", esc(photo.file));
+
+  $("lbInfo").innerHTML = `
+    <h3>${esc(photo.caption)}</h3>
+    <div class="muted">${esc(photo.detail)}</div>
+    <p><span class="tagpill" style="background:${photo.tagColor}">${esc(photo.tagLabel)}</span></p>
+    <dl>${rows.join("")}</dl>
+    <p class="muted" style="margin-top:16px;font-size:12px">${lightboxIndex + 1} of ${visible.length} · ← → to move, Esc to close</p>`;
+  $("lightbox").classList.add("open");
+  hotIndex = photo.index;
+  map.draw();
+}
+
+function closeLightbox() {
+  $("lightbox").classList.remove("open");
+  lightboxIndex = -1;
+  hotIndex = -1;
+  map.draw();
+}
+
+$("lbPrev").addEventListener("click", () => openLightbox(lightboxIndex - 1));
+$("lbNext").addEventListener("click", () => openLightbox(lightboxIndex + 1));
+$("lbClose").addEventListener("click", closeLightbox);
+$("lightbox").addEventListener("click", (e) => { if (e.target.classList.contains("stage")) closeLightbox(); });
+document.addEventListener("keydown", (e) => {
+  if (lightboxIndex < 0) return;
+  if (e.key === "Escape") closeLightbox();
+  if (e.key === "ArrowLeft") openLightbox(lightboxIndex - 1);
+  if (e.key === "ArrowRight") openLightbox(lightboxIndex + 1);
+});
+
+// ---------------------------------------------------------------------------
+// Map: Web Mercator on a canvas, with optional OpenStreetMap tiles
+// ---------------------------------------------------------------------------
+
+const map = (() => {
+  const canvas = $("map");
+  const ctx = canvas.getContext("2d");
+  const TILE = 256;
+  let zoom = 2;
+  let center = { x: 0.5, y: 0.5 }; // world coordinates, 0…1
+  const tiles = new Map();
+  let streets = localStorage.getItem("openroad.streetMap") === "1";
+  $("streetMap").checked = streets;
+
+  const project = (lat, lon) => {
+    const s = Math.sin(Math.max(-85, Math.min(85, lat)) * Math.PI / 180);
+    return { x: (lon + 180) / 360, y: 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI) };
+  };
+  const scale = () => TILE * Math.pow(2, zoom);
+  const toScreen = (w) => ({
+    x: (w.x - center.x) * scale() + canvas.clientWidth / 2,
+    y: (w.y - center.y) * scale() + canvas.clientHeight / 2,
+  });
+  const toWorld = (px, py) => ({
+    x: center.x + (px - canvas.clientWidth / 2) / scale(),
+    y: center.y + (py - canvas.clientHeight / 2) / scale(),
+  });
+
+  function resize() {
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(canvas.clientWidth * ratio);
+    canvas.height = Math.round(canvas.clientHeight * ratio);
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    draw();
+  }
+
+  function allPoints() {
+    const points = [];
+    if (bundle) {
+      for (const track of Object.values(bundle.tracks || {})) for (const [lat, lon] of track) points.push(project(lat, lon));
+      for (const photo of photos) { const p = where(photo); if (p) points.push(project(p.latitude, p.longitude)); }
+    }
+    return points;
+  }
+
+  function fit() {
+    const points = allPoints();
+    if (!points.length) { zoom = 2; center = { x: 0.5, y: 0.5 }; draw(); return; }
+    let minX = 1, minY = 1, maxX = 0, maxY = 0;
+    for (const p of points) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); }
+    center = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+    const w = Math.max(maxX - minX, 1e-7), h = Math.max(maxY - minY, 1e-7);
+    const fitZoom = Math.log2(Math.min((canvas.clientWidth - 60) / (w * TILE), (canvas.clientHeight - 60) / (h * TILE)));
+    zoom = Math.max(1, Math.min(19, fitZoom));
+    draw();
+  }
+
+  function drawTiles() {
+    const z = Math.max(0, Math.min(19, Math.round(zoom)));
+    const n = Math.pow(2, z);
+    const size = TILE * Math.pow(2, zoom - z);
+    const topLeft = toWorld(0, 0), bottomRight = toWorld(canvas.clientWidth, canvas.clientHeight);
+    const x0 = Math.floor(topLeft.x * n), x1 = Math.floor(bottomRight.x * n);
+    const y0 = Math.max(0, Math.floor(topLeft.y * n)), y1 = Math.min(n - 1, Math.floor(bottomRight.y * n));
+    for (let x = x0; x <= x1; x++) {
+      for (let y = y0; y <= y1; y++) {
+        const wrapped = ((x % n) + n) % n;
+        const key = `${z}/${wrapped}/${y}`;
+        let tile = tiles.get(key);
+        if (!tile) {
+          tile = new Image();
+          tile.onload = () => draw();
+          tile.src = `https://tile.openstreetmap.org/${key}.png`;
+          tiles.set(key, tile);
+        }
+        if (tile.complete && tile.naturalWidth) {
+          const s = toScreen({ x: x / n, y: y / n });
+          ctx.drawImage(tile, Math.floor(s.x), Math.floor(s.y), Math.ceil(size) + 1, Math.ceil(size) + 1);
+        }
+      }
+    }
+  }
+
+  function draw() {
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    const style = getComputedStyle(document.body);
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = style.getPropertyValue("--panel");
+    ctx.fillRect(0, 0, width, height);
+    if (streets) drawTiles();
+    if (!bundle) return;
+
+    // Drives.
+    ctx.lineWidth = 3;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.strokeStyle = style.getPropertyValue("--track");
+    ctx.globalAlpha = 0.75;
+    for (const track of Object.values(bundle.tracks || {})) {
+      ctx.beginPath();
+      track.forEach(([lat, lon], i) => {
+        const s = toScreen(project(lat, lon));
+        if (i === 0) ctx.moveTo(s.x, s.y); else ctx.lineTo(s.x, s.y);
+      });
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    // Photos, problems drawn last so they sit on top.
+    const order = [...visible].sort((a, b) => (a.tag && a.tag.role === "problem") - (b.tag && b.tag.role === "problem"));
+    for (const photo of order) {
+      const p = where(photo);
+      if (!p) continue;
+      const s = toScreen(project(p.latitude, p.longitude));
+      if (s.x < -10 || s.y < -10 || s.x > width + 10 || s.y > height + 10) continue;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 6, 0, Math.PI * 2);
+      ctx.fillStyle = photo.tagColor;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#fff";
+      ctx.stroke();
+    }
+    const hot = photos.find((p) => p.index === hotIndex);
+    const hp = hot && where(hot);
+    if (hp) {
+      const s = toScreen(project(hp.latitude, hp.longitude));
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 12, 0, Math.PI * 2);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = style.getPropertyValue("--accent");
+      ctx.stroke();
+    }
+
+    const located = visible.filter(where).length;
+    const notes = [];
+    if (visible.length && located < visible.length) notes.push(`${visible.length - located} photo(s) have no position`);
+    if (!Object.keys(bundle.tracks || {}).length) notes.push("no drive tracks in this bundle");
+    if (streets) notes.push('Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors');
+    $("mapNote").innerHTML = notes.join(" · ");
+    $("mapNote").style.display = notes.length ? "block" : "none";
+  }
+
+  function zoomAt(px, py, delta) {
+    const before = toWorld(px, py);
+    zoom = Math.max(1, Math.min(20, zoom + delta));
+    const after = toWorld(px, py);
+    center = { x: center.x + before.x - after.x, y: center.y + before.y - after.y };
+    draw();
+  }
+
+  // Pan and zoom.
+  let drag = null;
+  canvas.addEventListener("pointerdown", (e) => {
+    drag = { x: e.clientX, y: e.clientY, center: { ...center }, moved: false };
+    canvas.setPointerCapture(e.pointerId);
+    canvas.classList.add("dragging");
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    center = { x: drag.center.x - dx / scale(), y: drag.center.y - dy / scale() };
+    draw();
+  });
+  canvas.addEventListener("pointerup", (e) => {
+    canvas.classList.remove("dragging");
+    const wasClick = drag && !drag.moved;
+    drag = null;
+    if (!wasClick) return;
+    // A click on a dot opens that photo.
+    const rect = canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left, py = e.clientY - rect.top;
+    let best = -1, bestDistance = 12;
+    visible.forEach((photo, i) => {
+      const p = where(photo);
+      if (!p) return;
+      const s = toScreen(project(p.latitude, p.longitude));
+      const d = Math.hypot(s.x - px, s.y - py);
+      if (d < bestDistance) { bestDistance = d; best = i; }
+    });
+    if (best >= 0) openLightbox(best);
+  });
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    zoomAt(e.clientX - rect.left, e.clientY - rect.top, -e.deltaY * 0.0025);
+  }, { passive: false });
+  $("zoomIn").addEventListener("click", () => zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 1));
+  $("zoomOut").addEventListener("click", () => zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, -1));
+  $("zoomFit").addEventListener("click", () => fit());
+  $("streetMap").addEventListener("change", (e) => {
+    streets = e.target.checked;
+    localStorage.setItem("openroad.streetMap", streets ? "1" : "0");
+    draw();
+  });
+  new ResizeObserver(resize).observe(canvas);
+
+  return { draw, fit };
+})();
+
+// ---------------------------------------------------------------------------
+// Start
+// ---------------------------------------------------------------------------
+
+function showPicker() { $("drop").style.display = "flex"; }
+
+$("choose").addEventListener("click", () => $("file").click());
+$("openOther").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) loadZip(f); e.target.value = ""; });
+document.addEventListener("dragover", (e) => { e.preventDefault(); $("drop").classList.add("over"); });
+document.addEventListener("dragleave", () => $("drop").classList.remove("over"));
+document.addEventListener("drop", (e) => {
+  e.preventDefault();
+  $("drop").classList.remove("over");
+  const f = e.dataTransfer.files[0];
+  if (f) loadZip(f);
+});
+
+function start() {
+  if (window.OPENROAD_BUNDLE) {
+    try { loadFromFolder(); } catch (error) { showPicker(); $("dropError").textContent = error.message; }
+  } else {
+    showPicker();
+  }
+}
+
+// viewer-data.js sits beside this page in an unzipped bundle. Elsewhere it is
+// missing, and the page asks for the zip instead.
+const data = document.createElement("script");
+data.src = "viewer-data.js";
+data.onload = start;
+data.onerror = start;
+document.head.appendChild(data);
+</script>
+</body>
+</html>

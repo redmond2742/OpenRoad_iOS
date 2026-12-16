@@ -72,6 +72,7 @@ final class TimestampBurner: ObservableObject {
     func resumePending() {
         for recording in store.recordings
         where recording.pendingTimestamp != nil && recording.isComplete
+            && recording.pendingVideoParts.isEmpty
             && store.hasVideo(for: recording.id) {
             enqueue(recording.id)
         }
@@ -120,7 +121,11 @@ final class TimestampBurner: ObservableObject {
     private func run(_ id: UUID) async -> Bool {
         guard let recording = store.recording(id: id),
               let job = recording.pendingTimestamp,
-              store.hasVideo(for: id)
+              store.hasVideo(for: id),
+              // Pieces filmed after a locked screen are not in `video.mov`
+              // yet. Stamping now would leave them out; the job stays pending
+              // and runs once they are joined.
+              recording.pendingVideoParts.isEmpty
         else { return false }
 
         let source = store.videoURL(for: id)
@@ -211,9 +216,34 @@ final class TimestampBurner: ObservableObject {
     ) async throws {
         let asset = AVURLAsset(url: source)
         let overlay = TimestampOverlay(start: start, job: job)
+
+        // Where the screen was locked mid-drive, the joined movie has a gap.
+        // Left alone, the export fills it by holding the last frame — a still
+        // picture under a clock that keeps ticking, which reads as footage of
+        // a moment nobody filmed. So the gap is drawn black, and unstamped.
+        let gaps: [(start: Double, end: Double)]
+        if let track = try await asset.loadTracks(withMediaType: .video).first {
+            gaps = try await track.load(.segments)
+                .filter(\.isEmpty)
+                .map {
+                    let range = $0.timeMapping.target
+                    return (range.start.seconds, range.end.seconds)
+                }
+        } else {
+            gaps = []
+        }
+
         let composition = try await AVVideoComposition.videoComposition(
             with: asset,
             applyingCIFiltersWithHandler: { request in
+                let seconds = request.compositionTime.seconds
+                if gaps.contains(where: { seconds >= $0.start && seconds < $0.end }) {
+                    request.finish(
+                        with: CIImage(color: .black).cropped(to: request.sourceImage.extent),
+                        context: nil
+                    )
+                    return
+                }
                 let frame = request.sourceImage
                 let stamp = overlay.image(
                     at: request.compositionTime.seconds, in: frame.extent

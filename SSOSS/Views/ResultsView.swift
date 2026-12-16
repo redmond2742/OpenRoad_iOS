@@ -16,6 +16,8 @@ struct RecordingsDestination: Hashable {}
 
 /// The route to the photo bundle exporter.
 struct ExportBundleDestination: Hashable {}
+/// Export a bundle, or open one somebody sent.
+struct BundlesDestination: Hashable {}
 
 /// The route to the harsh braking and acceleration clips.
 struct DrivingEventsDestination: Hashable {}
@@ -60,6 +62,8 @@ struct ResultsView: View {
     @State private var isSelecting = false
     @State private var tagFilter: TagID?
     @State private var viewer: ViewerContext?
+    @State private var isShowingReceived = false
+    @State private var receivedBundleID = UUID()
     @State private var searchText = ""
     @State private var saveMessage: String?
     @State private var reviewingKind: PhotoKind?
@@ -108,6 +112,21 @@ struct ResultsView: View {
             }
             .navigationDestination(for: ExportBundleDestination.self) { _ in
                 ExportBundleView()
+            }
+            .navigationDestination(for: BundlesDestination.self) { _ in
+                BundlesView()
+            }
+            // A bundle opened in OpenRoad from another app lands here once it
+            // is unpacked. The id is held apart from the flag so the screen
+            // keeps its content while it is being popped.
+            .navigationDestination(isPresented: $isShowingReceived) {
+                SharedBundleView(bundleID: receivedBundleID)
+            }
+            .onReceive(app.sharedBundles.$justImported) { id in
+                guard let id else { return }
+                receivedBundleID = id
+                isShowingReceived = true
+                app.sharedBundles.justImported = nil
             }
             .navigationDestination(for: DrivingEventsDestination.self) { _ in
                 DrivingEventsView()
@@ -492,11 +511,11 @@ struct ResultsView: View {
         // with "already presenting" and no share sheet ever appeared. (The
         // GeoJSON export is a sheet and shares fine — its screen carries no
         // other presentation.) Pushing sidesteps the question entirely.
-        if !photos.isEmpty {
-            ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink(value: ExportBundleDestination()) {
-                    Label("Export bundle", systemImage: "shippingbox")
-                }
+        // Always there, unlike the rest of the trailing items: a phone with no
+        // drives of its own is exactly the one a bundle gets sent to.
+        ToolbarItem(placement: .topBarTrailing) {
+            NavigationLink(value: BundlesDestination()) {
+                Label("Bundles", systemImage: "shippingbox")
             }
         }
         if !photos.isEmpty {

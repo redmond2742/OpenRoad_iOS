@@ -32,6 +32,12 @@ enum PhotoBundleExporter {
         var annotations: [MarkupAnnotation] = []
     }
 
+    /// One drive the photos came from, and where its track is on the phone.
+    struct Drive: Sendable {
+        var info: PhotoBundleDrive
+        var trackURL: URL
+    }
+
     struct Result: Sendable {
         var url: URL
         var photoCount: Int
@@ -55,6 +61,8 @@ enum PhotoBundleExporter {
         application: String,
         resizePhotos: Bool,
         layout: PhotoBundle.Layout = .byDrive,
+        drives: [Drive] = [],
+        includeTracks: Bool = true,
         to url: URL,
         progress: @Sendable (Int, Int) -> Void = { _, _ in }
     ) throws -> Result {
@@ -144,16 +152,48 @@ enum PhotoBundleExporter {
             progress(index + 1, items.count)
         }
 
+        // Each drive's GPX as the phone recorded it, so any mapping tool can
+        // open it, and a thinned copy for the web viewer to draw.
+        var driveInfos: [PhotoBundleDrive] = []
+        var viewerTracks: [UUID: [TrackPoint]] = [:]
+        for drive in drives {
+            try Task.checkCancellation()
+            var info = drive.info
+            if includeTracks, manager.fileExists(atPath: drive.trackURL.path) {
+                let path = PhotoBundle.trackPath(recordingID: info.recordingID)
+                try writer.add(fileAt: drive.trackURL, as: path, compress: true)
+                info.track = path
+                viewerTracks[info.recordingID] = tracksByURL[drive.trackURL]
+                    ?? (try? GPXTrack.read(contentsOf: drive.trackURL)) ?? []
+            }
+            driveInfos.append(info)
+        }
+
         let encoder = SSOSSCoding.makeEncoder()
         let manifest = PhotoBundleManifest(
             exportedAt: Date(),
             application: application,
             photosAreResized: resizePhotos,
             layout: layout,
-            photos: entries
+            photos: entries,
+            drives: driveInfos
         )
         try writer.add(try encoder.encode(manifest), as: PhotoBundle.manifestPath)
         try writer.add(try encoder.encode(schemes), as: PhotoBundle.schemesPath)
+
+        // The page that shows all of it in a browser. Missing only from a
+        // build that forgot to bundle it, which should not stop an export.
+        if let viewer = Bundle.main.url(forResource: "bundle-viewer", withExtension: "html") {
+            try writer.add(fileAt: viewer, as: PhotoBundle.viewerPath, compress: true)
+            try writer.add(
+                Data(
+                    try PhotoBundle.viewerScript(
+                        manifest: manifest, schemes: schemes, tracks: viewerTracks
+                    ).utf8
+                ),
+                as: PhotoBundle.viewerDataPath
+            )
+        }
         try writer.add(
             Data(
                 PhotoBundle.readme(
@@ -266,6 +306,25 @@ extension PhotoBundleExporter {
                 annotations: app.markup.annotations(for: photo)
             )
         }
+    }
+
+    /// The drives these photos came from, oldest first.
+    static func drives(for photos: [TaggablePhoto], in app: AppState) -> [Drive] {
+        let ids = Set(photos.map(\.recordingID))
+        return app.store.recordings
+            .filter { ids.contains($0.id) }
+            .sorted { $0.startedAt < $1.startedAt }
+            .map { recording in
+                Drive(
+                    info: PhotoBundleDrive(
+                        recordingID: recording.id,
+                        startedAt: recording.startedAt,
+                        duration: recording.duration,
+                        distanceFeet: recording.distanceFeet
+                    ),
+                    trackURL: app.store.trackURL(for: recording.id)
+                )
+            }
     }
 
     private static func tag(for observation: Observation, in app: AppState) -> PhotoBundleTag {

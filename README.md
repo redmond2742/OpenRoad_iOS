@@ -48,11 +48,20 @@ is off by default and must not be relied on to drive.
    or all of them. Stored on the device, so a drive is processed offline.
 2. **Drive and record** — camera, GPS and accelerometer run together against
    one clock. Nothing is analysed while driving; the phone's job is to capture
-   cleanly.
+   cleanly. The screen stays on for the whole drive. If it is locked anyway,
+   iOS pauses the camera while the GPS keeps going; filming picks up again on
+   unlock, and the pieces are joined into one video with the locked stretch
+   kept as a gap, so every frame stays in sync with the track.
 3. **Process** — the track is matched against everything loaded, and the frame
    at the right distance from each target is cut out of the video.
 4. **Tag and export** — swipe through what came back, tag it in your own
    vocabulary, and export a photo bundle, a PDF or GeoJSON for a GIS.
+5. **Share for review** — a photo bundle is one zip holding the photos, their
+   tags, the drive tracks as GPX and a small web page. Open it in OpenRoad on
+   another iPhone or iPad (it lands under Process → Bundles → Received, apart
+   from that device's own drives), or unzip it on a computer and open
+   `index.html` in any browser to see everything on a map, filter by tag and
+   page through the photos. Nothing is uploaded anywhere.
 
 Labels are drawn onto the extracted photos, not onto the footage, so by default
 the video stays the clean evidence everything was cut from. If you want the

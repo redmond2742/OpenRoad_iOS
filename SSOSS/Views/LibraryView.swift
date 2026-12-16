@@ -77,6 +77,17 @@ struct RecordingsListView: View {
         } message: {
             Text(app.timestamps.lastError ?? "")
         }
+        .alert(
+            "Video",
+            isPresented: Binding(
+                get: { app.joiner.lastError != nil },
+                set: { if !$0 { app.joiner.lastError = nil } }
+            )
+        ) {
+            Button("OK") { app.joiner.lastError = nil }
+        } message: {
+            Text(app.joiner.lastError ?? "")
+        }
         .alert("Re-process every drive?", isPresented: $isConfirmingReprocessAll) {
             Button("Re-process", role: .destructive) { app.processAll() }
             Button("Cancel", role: .cancel) {}
@@ -767,7 +778,11 @@ struct RecordingDetailView: View {
     /// decided whether a drive is stamped as it stops or long afterwards.
     private var timestampCard: some View {
         let style = app.settings.timestampStyle
+        // Joining counts: stamping before the pieces filmed after a locked
+        // screen are on would leave them unstamped.
         let busy = app.timestamps.isBusy(recording.id)
+            || app.joiner.isBusy(recording.id)
+            || !current.pendingVideoParts.isEmpty
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Timestamp").font(.headline)
@@ -1035,7 +1050,7 @@ struct RecordingDetailView: View {
                     || app.processing.isProcessing
                     || !hasVideo
                     || !hasTrack
-                    || app.timestamps.blocksProcessing(recording.id)
+                    || app.videoIsSettling(recording.id)
             )
 
             if !hasVideo || !hasTrack {
@@ -1744,6 +1759,15 @@ struct PhotoStrip: View {
 enum TimestampStatus {
     @MainActor
     static func line(for recording: Recording, in app: AppState) -> String? {
+        // Joining comes before stamping, so it is said first.
+        if let progress = app.joiner.active, progress.id == recording.id {
+            return "Joining video filmed after the screen lock… "
+                + "\(Int((progress.fraction * 100).rounded()))%"
+        }
+        if app.joiner.queued.contains(recording.id) { return "Video waiting to be joined" }
+        if !recording.pendingVideoParts.isEmpty {
+            return "Video waiting to be joined — runs next time OpenRoad opens"
+        }
         if let progress = app.timestamps.active, progress.id == recording.id {
             return "Adding timestamp… \(Int((progress.fraction * 100).rounded()))%"
         }

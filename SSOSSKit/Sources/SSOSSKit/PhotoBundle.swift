@@ -238,6 +238,10 @@ public struct PhotoBundleManifest: Codable, Sendable, Hashable {
     /// without walking them.
     public var layout: PhotoBundle.Layout
     public var photos: [PhotoBundleEntry]
+    /// The drives the photos came from, each with its GPX track when the
+    /// export included tracks. Empty in a bundle written before tracks
+    /// travelled, which is why it decodes as optional and encodes always.
+    public var drives: [PhotoBundleDrive]
 
     public init(
         format: String = PhotoBundle.format,
@@ -246,7 +250,8 @@ public struct PhotoBundleManifest: Codable, Sendable, Hashable {
         application: String,
         photosAreResized: Bool,
         layout: PhotoBundle.Layout = .byDrive,
-        photos: [PhotoBundleEntry]
+        photos: [PhotoBundleEntry],
+        drives: [PhotoBundleDrive] = []
     ) {
         self.format = format
         self.version = version
@@ -255,6 +260,7 @@ public struct PhotoBundleManifest: Codable, Sendable, Hashable {
         self.photosAreResized = photosAreResized
         self.layout = layout
         self.photos = photos
+        self.drives = drives
     }
 
     /// Hand-written so a bundle from a build that predates the flat layout
@@ -270,6 +276,31 @@ public struct PhotoBundleManifest: Codable, Sendable, Hashable {
             PhotoBundle.Layout.self, forKey: .layout
         ) ?? .byDrive
         photos = try container.decode([PhotoBundleEntry].self, forKey: .photos)
+        drives = try container.decodeIfPresent(
+            [PhotoBundleDrive].self, forKey: .drives
+        ) ?? []
+    }
+}
+
+/// One drive whose photos are in the bundle.
+public struct PhotoBundleDrive: Codable, Sendable, Hashable {
+    public var recordingID: UUID
+    public var startedAt: Date
+    public var duration: TimeInterval
+    public var distanceFeet: Double
+    /// Where the drive's GPX sits inside the zip, or nil when tracks were left
+    /// out of the export.
+    public var track: String?
+
+    public init(
+        recordingID: UUID, startedAt: Date, duration: TimeInterval,
+        distanceFeet: Double, track: String? = nil
+    ) {
+        self.recordingID = recordingID
+        self.startedAt = startedAt
+        self.duration = duration
+        self.distanceFeet = distanceFeet
+        self.track = track
     }
 }
 
@@ -283,6 +314,101 @@ public enum PhotoBundle {
     public static let readmePath = "README.txt"
     public static let photosDirectory = "photos"
     public static let imagesDirectory = "images"
+    public static let tracksDirectory = "tracks"
+    /// A web page that shows the bundle in any browser: open it from the
+    /// unzipped folder, or drop the zip onto it.
+    public static let viewerPath = "index.html"
+    /// The manifest, schemes and tracks as a script the viewer loads. A page
+    /// opened from disk may not fetch a JSON file beside it, but it may load a
+    /// script, so the viewer reads its data this way.
+    public static let viewerDataPath = "viewer-data.js"
+
+    /// Where one drive's GPX goes inside the zip.
+    public static func trackPath(recordingID: UUID) -> String {
+        "\(tracksDirectory)/\(recordingID.uuidString).gpx"
+    }
+
+    // MARK: - Reading a bundle back
+
+    /// Whether a path from a manifest is safe to extract under a folder.
+    ///
+    /// A bundle arrives from somewhere else, and its manifest says where each
+    /// image is. A path that climbs out with "..", starts at the root or
+    /// carries a backslash could write over anything the app can reach, so
+    /// only plain relative paths are accepted.
+    public static func isSafeRelativePath(_ path: String) -> Bool {
+        guard !path.isEmpty, !path.hasPrefix("/"), !path.contains("\\"),
+              !path.contains("\u{0}")
+        else { return false }
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+        return !parts.contains { $0.isEmpty || $0 == "." || $0 == ".." }
+    }
+
+    /// The folder inside a zip that holds the bundle, given every path in it.
+    ///
+    /// Empty for a bundle as the app writes it. Unzipping and re-zipping on a
+    /// desktop usually wraps everything in one folder named after the file,
+    /// and that bundle is just as valid — so the shallowest manifest wins and
+    /// everything else is read relative to it.
+    public static func rootPrefix(in paths: [String]) -> String? {
+        paths
+            .filter { $0 == manifestPath || $0.hasSuffix("/" + manifestPath) }
+            .filter { !$0.split(separator: "/").contains("__MACOSX") }
+            .min { $0.count < $1.count }
+            .map { String($0.dropLast(manifestPath.count)) }
+    }
+
+    // MARK: - The viewer's data
+
+    /// The script `viewer-data.js` holds.
+    ///
+    /// Tracks are thinned to a point every few metres and rounded to six
+    /// decimals (about 10 cm): plenty to draw a line, and a fraction of the
+    /// size of the GPX they came from.
+    public static func viewerScript(
+        manifest: PhotoBundleManifest,
+        schemes: TagSchemes?,
+        tracks: [UUID: [TrackPoint]]
+    ) throws -> String {
+        struct Payload: Encodable {
+            var manifest: PhotoBundleManifest
+            var schemes: TagSchemes?
+            var tracks: [String: [[Double]]]
+        }
+        let payload = Payload(
+            manifest: manifest,
+            schemes: schemes,
+            tracks: Dictionary(
+                uniqueKeysWithValues: tracks.map { ($0.key.uuidString, viewerTrack($0.value)) }
+            )
+        )
+        let json = try SSOSSCoding.makeEncoder(prettyPrinted: false).encode(payload)
+        return "window.OPENROAD_BUNDLE = " + String(decoding: json, as: UTF8.self) + ";\n"
+    }
+
+    /// A track reduced for drawing: `[latitude, longitude]` pairs, dropping
+    /// any point within `spacingMeters` of the last one kept. The last point is
+    /// always kept, so the line ends where the drive did.
+    public static func viewerTrack(
+        _ points: [TrackPoint], spacingMeters: Double = 3
+    ) -> [[Double]] {
+        func rounded(_ value: Double) -> Double { (value * 1e6).rounded() / 1e6 }
+        var kept: [[Double]] = []
+        var last: GeoPoint?
+        for (index, point) in points.enumerated() {
+            let isLast = index == points.count - 1
+            if let previous = last, !isLast,
+               Geo.haversineFeet(
+                   previous.latitude, previous.longitude,
+                   point.point.latitude, point.point.longitude
+               ) * 0.3048 < spacingMeters {
+                continue
+            }
+            kept.append([rounded(point.point.latitude), rounded(point.point.longitude)])
+            last = point.point
+        }
+        return kept
+    }
 
     /// How the images are arranged inside the zip.
     public enum Layout: String, Codable, Sendable, CaseIterable {
@@ -446,6 +572,18 @@ public enum PhotoBundle {
 
             A "tag" of null means nobody has classified that photograph yet. Those
             are the ones to work through — the images are all here, untouched.
+
+        index.html
+            Open this in a web browser to see the photographs on a map with the
+            drives they came from, filtered by tag. It works straight from this
+            folder once the zip is unzipped, with no internet needed (a street map
+            under the drives loads only if you switch it on). You can also drop the
+            whole zip onto the page.
+
+        tracks/<drive>.gpx
+            Where the vehicle went on each drive, when the export included tracks.
+            Any GPS or mapping tool opens these. manifest.json lists the drives
+            under "drives".
 
         tag-schemes.json
             The vocabulary, one scheme per kind of photograph. Every tag has an

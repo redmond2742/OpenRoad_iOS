@@ -84,6 +84,25 @@ final class RecordingStore: ObservableObject {
         directory(for: id).appendingPathComponent("video-timestamped.mov")
     }
 
+    /// Footage filmed after a locked screen, not yet joined onto `video.mov`.
+    func videoPartURL(_ part: VideoPart, for id: UUID) -> URL {
+        directory(for: id).appendingPathComponent(part.fileName)
+    }
+
+    /// Every unjoined piece on disk, whatever the manifest says.
+    ///
+    /// Asked of the filesystem, like `hasVideo`: these are what freeing a
+    /// drive's video space has to remove, and a piece the manifest lost track
+    /// of takes up just as much room.
+    func videoPartURLs(for id: UUID) -> [URL] {
+        let contents = (try? fileManager.contentsOfDirectory(
+            at: directory(for: id), includingPropertiesForKeys: nil
+        )) ?? []
+        return contents.filter {
+            $0.lastPathComponent.hasPrefix("video-part") && $0.pathExtension == "mov"
+        }
+    }
+
     func trackURL(for id: UUID) -> URL {
         directory(for: id).appendingPathComponent("track.gpx")
     }
@@ -595,9 +614,10 @@ final class RecordingStore: ObservableObject {
     /// The footage on disk, counting a stamped copy if there is one — it is
     /// deleted along with the original, so it belongs in the same figure.
     func videoBytes(for id: UUID) -> Int64 {
-        [videoURL(for: id), timestampedVideoURL(for: id)].reduce(0) { total, url in
-            total + Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
-        }
+        ([videoURL(for: id), timestampedVideoURL(for: id)] + videoPartURLs(for: id))
+            .reduce(0) { total, url in
+                total + Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+            }
     }
 
     /// Delete one drive's footage and nothing else.
@@ -617,13 +637,22 @@ final class RecordingStore: ObservableObject {
     /// of it, and a copy of footage that is gone is not worth more than the
     /// footage was.
     func deleteVideo(for id: UUID) {
-        guard hasVideo(for: id) || hasTimestampedVideo(for: id) else { return }
+        let parts = videoPartURLs(for: id)
+        guard hasVideo(for: id) || hasTimestampedVideo(for: id) || !parts.isEmpty else {
+            return
+        }
         // Published state does not change — the recording is still in the list
         // and its metadata is untouched — so the change has to be announced by
         // hand or the storage figures would go on showing the freed bytes.
         objectWillChange.send()
         try? fileManager.removeItem(at: videoURL(for: id))
         try? fileManager.removeItem(at: timestampedVideoURL(for: id))
+        // Pieces still waiting to be joined are footage too.
+        for part in parts { try? fileManager.removeItem(at: part) }
+        if var recording = recording(id: id), !recording.pendingVideoParts.isEmpty {
+            recording.pendingVideoParts = []
+            try? saveMetadata(recording)
+        }
     }
 
     var totalBytes: Int64 {

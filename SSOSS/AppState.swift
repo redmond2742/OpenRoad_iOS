@@ -69,6 +69,10 @@ final class AppState: ObservableObject {
     let reports: ReportStore
     let corridors: CorridorStore
     let timestamps: TimestampBurner
+    /// Joins the footage of a drive filmed either side of a locked screen.
+    let joiner: VideoJoiner
+    /// Photo bundles received from other phones, unpacked to look at.
+    let sharedBundles: SharedBundleStore
 
     /// Nested ObservableObjects do not republish through their parent on their
     /// own, so a view watching `AppState` would never see a service change —
@@ -98,6 +102,8 @@ final class AppState: ObservableObject {
         self.reports = ReportStore()
         self.corridors = CorridorStore()
         self.timestamps = TimestampBurner(store: store)
+        self.joiner = VideoJoiner(store: store)
+        self.sharedBundles = SharedBundleStore()
 
         // Coverage reads what processing writes, so it is recomputed when a
         // drive's pass is over rather than when one is asked for.
@@ -125,6 +131,8 @@ final class AppState: ObservableObject {
             reports.objectWillChange.eraseToAnyPublisher(),
             corridors.objectWillChange.eraseToAnyPublisher(),
             timestamps.objectWillChange.eraseToAnyPublisher(),
+            joiner.objectWillChange.eraseToAnyPublisher(),
+            sharedBundles.objectWillChange.eraseToAnyPublisher(),
         ] {
             child
                 .sink { [weak self] _ in self?.objectWillChange.send() }
@@ -156,9 +164,29 @@ final class AppState: ObservableObject {
                 .store(in: &subscriptions)
         }
 
-        // Timestamp passes cut short by a suspended app, or put off for want
-        // of space, run again now.
+        // Joins and timestamp passes cut short by a suspended app, or put off
+        // for want of space, run again now — joins first, because a drive's
+        // timestamp waits for its footage to be in one piece.
+        joiner.resumePending { [weak self] id in
+            guard let self, let recording = self.store.recording(id: id),
+                  recording.pendingTimestamp != nil,
+                  recording.pendingVideoParts.isEmpty,
+                  self.store.hasVideo(for: id)
+            else { return }
+            self.timestamps.enqueue(id)
+        }
         timestamps.resumePending()
+    }
+
+    /// Whether this drive's `video.mov` is about to change, so nothing should
+    /// be cut from it yet.
+    ///
+    /// True while footage filmed after a locked screen is still to be joined
+    /// on, and while a timestamp pass is about to replace the file.
+    func videoIsSettling(_ id: UUID) -> Bool {
+        joiner.isBusy(id)
+            || store.recording(id: id).map { !$0.pendingVideoParts.isEmpty } == true
+            || timestamps.blocksProcessing(id)
     }
 
     /// Whether a drive is being recorded right now.
@@ -174,7 +202,7 @@ final class AppState: ObservableObject {
         // A timestamp pass about to overwrite this video would swap the file
         // out from under the frames being cut from it. The Library disables
         // the button meanwhile; this is the backstop.
-        guard !timestamps.blocksProcessing(recording.id) else { return }
+        guard !videoIsSettling(recording.id) else { return }
         // A re-run replaces the photos on disk, so a decision to stop being
         // asked about the old ones does not carry over to the new ones. This is
         // the way back from a dismissal.
@@ -200,7 +228,7 @@ final class AppState: ObservableObject {
     func processAll() {
         for recording in store.recordings
         where store.hasVideo(for: recording.id) && store.hasTrack(for: recording.id)
-            && !timestamps.blocksProcessing(recording.id) {
+            && !videoIsSettling(recording.id) {
             history.clearDismissals(for: recording.id)
             markup.clearAll(for: recording.id)
         }
@@ -211,7 +239,7 @@ final class AppState: ObservableObject {
             // pass that then fails for want of them.
             store.recordings.filter {
                 store.hasVideo(for: $0.id) && store.hasTrack(for: $0.id)
-                    && !timestamps.blocksProcessing($0.id)
+                    && !videoIsSettling($0.id)
             },
             intersections: sources.intersections,
             feedName: sources.displayName,
@@ -256,6 +284,19 @@ final class AppState: ObservableObject {
     /// on the trip that just ended, whether or not the photographs from it have
     /// been looked at, or even extracted.
     func recordingFinished(_ recording: Recording) {
+        // Footage filmed after the screen was locked is joined on before
+        // anything else reads the video.
+        if !recording.pendingVideoParts.isEmpty {
+            joiner.enqueue(recording.id) { [weak self] _ in
+                guard let self else { return }
+                self.afterJoin(self.store.recording(id: recording.id) ?? recording)
+            }
+            return
+        }
+        afterJoin(recording)
+    }
+
+    private func afterJoin(_ recording: Recording) {
         // The timestamp goes on first, so that every photo processing cuts
         // from this drive — now or on any later re-run — comes from the same
         // stamped footage. Whether or not it succeeds, the drive then carries
@@ -278,7 +319,9 @@ final class AppState: ObservableObject {
     /// and a re-run later picks up the stamp.
     func stampVideo(_ recording: Recording, replacingOriginal: Bool) {
         guard store.hasVideo(for: recording.id), !timestamps.isBusy(recording.id),
-              var latest = store.recording(id: recording.id)
+              !joiner.isBusy(recording.id),
+              var latest = store.recording(id: recording.id),
+              latest.pendingVideoParts.isEmpty
         else { return }
         latest.pendingTimestamp = settings.timestampJob(replacingOriginal: replacingOriginal)
         do {
@@ -297,8 +340,12 @@ final class AppState: ObservableObject {
         // nothing for it to do. Without this the automatic run would mark the
         // drive Failed the moment it stopped, for having done exactly what it
         // was asked to.
+        // A join put off for want of space leaves the video unfinished; the
+        // drive is processed by hand once it is whole, and coverage is worked
+        // out now either way.
         if settings.processingMode == .automatic, sources.hasAnySource,
-           store.hasVideo(for: recording.id), store.hasTrack(for: recording.id) {
+           store.hasVideo(for: recording.id), store.hasTrack(for: recording.id),
+           !videoIsSettling(recording.id) {
             process(recording)
             return
         }
@@ -1090,6 +1137,7 @@ final class AppState: ObservableObject {
     /// pointing at a deleted frame would come back to life if a future drive
     /// ever reused the id.
     func deleteRecording(_ recording: Recording) {
+        joiner.cancel(id: recording.id)
         timestamps.cancel(id: recording.id)
         history.clearDismissals(for: recording.id)
         markup.clearAll(for: recording.id)

@@ -12,7 +12,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>OpenRoad records your position while driving to work out where each intersection came into view. The track is saved on this device.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Allowing location always lets OpenRoad keep recording the GPS track and the accelerometer when the screen is off. Video recording stops when the app leaves the screen. Everything is saved on this device.</string>
+	<string>Allowing location always lets OpenRoad keep recording the GPS track and the accelerometer when the screen is off. Video pauses while the screen is locked and picks up again when you unlock. Everything is saved on this device.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>OpenRoad saves the sight-distance images it produces to your photo library when you ask it to.</string>
 
@@ -54,6 +54,25 @@
 		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+
+	<!-- Photo bundles: a .zip tapped in Mail, Messages, AirDrop or Files can be
+	     opened in OpenRoad. Alternate rank, so OpenRoad is offered but never
+	     takes zips over from the system. -->
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>OpenRoad photo bundle</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.zip-archive</string>
+			</array>
+		</dict>
 	</array>
 
 	<key>UIFileSharingEnabled</key>

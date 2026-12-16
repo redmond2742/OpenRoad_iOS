@@ -110,7 +110,18 @@ struct RecordView: View {
                     .transition(.opacity)
             }
         }
+        // The screen stays on for the whole drive. Auto-lock turning it off
+        // would take the camera away exactly as the power button does, and a
+        // phone in a windscreen mount is rarely touched often enough to stop
+        // it. Off again the moment the drive stops, so the phone sleeps
+        // normally the rest of the time.
+        .onChange(of: recordingID) { id in
+            UIApplication.shared.isIdleTimerDisabled = id != nil
+        }
         .onChange(of: scenePhase) { phase in
+            if phase == .active, recordingID != nil {
+                UIApplication.shared.isIdleTimerDisabled = true
+            }
             // Backgrounding is the most likely moment to be killed, so push
             // whatever is buffered before the system gets the chance.
             if phase != .active {
@@ -130,7 +141,10 @@ struct RecordView: View {
             readBattery()
         }
         .onDisappear {
-            if !app.capture.isRecording { app.capture.stopSession() }
+            // A drive between pieces — the screen was locked and the camera
+            // not back yet — is still filming, and needs the session running
+            // to pick up again.
+            if !app.capture.isFilmingDrive { app.capture.stopSession() }
         }
         // Switching video off mid-screen has to actually stop the camera, not
         // merely stop drawing it: a running session holds the lens, keeps the
@@ -480,6 +494,9 @@ struct RecordView: View {
         case .systemPressure:
             return "Camera paused because the device is too hot to film. Let it cool, "
                 + "out of direct sun." + track
+        case .background:
+            return "Camera paused while the screen was locked. Filming picks up again "
+                + "on its own, and the video keeps a gap for the time it was off." + track
         case .other:
             return "Camera paused." + track
         }
@@ -1056,6 +1073,14 @@ struct RecordView: View {
             SignalWatchService.prepareAudio()
             app.signalWatch.start(recordingID: id, capture: app.capture)
         }
+        // Each piece filmed after the screen is unlocked goes into the
+        // manifest as it starts, so a drive cut short still knows to join it.
+        let store = app.store
+        app.capture.onPartStarted = { part in
+            guard var manifest = store.recording(id: id) else { return }
+            manifest.pendingVideoParts.append(part)
+            try? store.saveMetadata(manifest)
+        }
         app.capture.startRecording(to: app.store.videoURL(for: id))
     }
 
@@ -1065,6 +1090,7 @@ struct RecordView: View {
         defer { isFinishing = false }
 
         _ = await app.capture.stopRecording()
+        app.capture.onPartStarted = nil
         let points = app.track.stopRecording()
         let motion = app.motion.stopRecording()
         app.taps.stop()
@@ -1095,7 +1121,9 @@ struct RecordView: View {
             distanceFeet: app.track.distanceFeet,
             recordedVideo: isFilming,
             recordedTrack: isTracking,
-            pendingTimestamp: isFilming ? timestampJob : nil
+            pendingTimestamp: isFilming ? timestampJob : nil,
+            // Pieces filmed after the screen was locked, to be joined on.
+            pendingVideoParts: isFilming ? app.capture.parts : []
         )
 
         do {

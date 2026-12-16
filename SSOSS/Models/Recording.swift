@@ -75,6 +75,16 @@ struct Recording: Identifiable, Codable, Hashable {
     /// (`RecordingStore.hasTimestampedVideo`), the same way `hasVideo` is.
     var videoHasTimestamp: Bool = false
 
+    /// Footage filmed after the screen was locked and unlocked, still to be
+    /// joined onto `video.mov`.
+    ///
+    /// iOS takes the camera from every app while the screen is locked, so a
+    /// drive that went through the power button is filmed in pieces. Each new
+    /// piece is written here as it starts — in the manifest, so a drive cut
+    /// short keeps the list — and the list is emptied once the pieces are one
+    /// file. Anything left at launch is joined then.
+    var pendingVideoParts: [VideoPart] = []
+
     /// One initialiser, with `id` defaulted.
     ///
     /// There were two, identical but for `isComplete` and a default on `id`,
@@ -94,7 +104,8 @@ struct Recording: Identifiable, Codable, Hashable {
         recordedVideo: Bool = true,
         recordedTrack: Bool = true,
         pendingTimestamp: VideoTimestampJob? = nil,
-        videoHasTimestamp: Bool = false
+        videoHasTimestamp: Bool = false,
+        pendingVideoParts: [VideoPart] = []
     ) {
         self.id = id
         self.startedAt = startedAt
@@ -109,6 +120,7 @@ struct Recording: Identifiable, Codable, Hashable {
         self.recordedTrack = recordedTrack
         self.pendingTimestamp = pendingTimestamp
         self.videoHasTimestamp = videoHasTimestamp
+        self.pendingVideoParts = pendingVideoParts
     }
 
     /// Hand-written for the reason `Status` documents just below: the
@@ -134,6 +146,8 @@ struct Recording: Identifiable, Codable, Hashable {
             VideoTimestampJob.self, forKey: .pendingTimestamp)
         videoHasTimestamp = try container.decodeIfPresent(
             Bool.self, forKey: .videoHasTimestamp) ?? false
+        pendingVideoParts = try container.decodeIfPresent(
+            [VideoPart].self, forKey: .pendingVideoParts) ?? []
     }
 
     enum Status: Codable, Hashable {

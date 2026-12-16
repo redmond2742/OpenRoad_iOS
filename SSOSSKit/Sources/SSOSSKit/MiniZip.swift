@@ -86,7 +86,9 @@ public struct MiniZip: Sendable {
     }
 
     public init(contentsOf url: URL) throws {
-        try self.init(data: try Data(contentsOf: url))
+        // Mapped rather than read: a photo bundle runs to hundreds of
+        // megabytes, and only the entries asked for need to be paged in.
+        try self.init(data: try Data(contentsOf: url, options: .mappedIfSafe))
     }
 
     // MARK: - Lookup
@@ -97,6 +99,22 @@ public struct MiniZip: Sendable {
 
     public var names: [String] {
         entries.filter { !$0.isDirectory }.map(\.name)
+    }
+
+    /// Every file's full path as stored, in archive order.
+    public var paths: [String] {
+        entries.filter { !$0.isDirectory }.map(\.path)
+    }
+
+    /// The decompressed contents of the entry stored at exactly this path.
+    ///
+    /// For archives where the same basename appears in several folders — a
+    /// photo bundle holds a `frame.jpg` per drive — which `data(named:)`
+    /// cannot tell apart.
+    public func data(atPath path: String) throws -> Data? {
+        guard let entry = entries.first(where: { $0.path == path && !$0.isDirectory })
+        else { return nil }
+        return try read(entry)
     }
 
     /// The decompressed contents of a feed member, by basename.
