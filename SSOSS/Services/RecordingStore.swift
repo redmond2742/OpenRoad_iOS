@@ -133,6 +133,20 @@ final class RecordingStore: ObservableObject {
         directory(for: id).appendingPathComponent("assets", isDirectory: true)
     }
 
+    /// Photos cut at Photo-Tap marks, and the sightings that describe them.
+    ///
+    /// Kept apart from `assets/` and `sightings.json` because they come from
+    /// the drive's own `taps.csv`, not from any loaded source: they are cut on a
+    /// drive processed with no sources at all, and replaced whenever the tap
+    /// distance changes without touching the sight-distance photos.
+    func tapsDirectory(for id: UUID) -> URL {
+        directory(for: id).appendingPathComponent("taps", isDirectory: true)
+    }
+
+    func tapSightingsURL(for id: UUID) -> URL {
+        directory(for: id).appendingPathComponent("tap-sightings.json")
+    }
+
     /// Close-ups of signal heads, taken on the same pass as the sight-distance
     /// frame but from much nearer. Apart from `images/` for the same reason as
     /// the others: they answer a different question and carry different tags.
@@ -309,6 +323,16 @@ final class RecordingStore: ObservableObject {
         return (try? JSONDecoder().decode([Sighting].self, from: data)) ?? []
     }
 
+    func tapSightings(for id: UUID) -> [Sighting] {
+        guard let data = try? Data(contentsOf: tapSightingsURL(for: id)) else { return [] }
+        return (try? JSONDecoder().decode([Sighting].self, from: data)) ?? []
+    }
+
+    /// The Photo-Tap marks made on a drive.
+    func tapMarks(for id: UUID) -> [TapMark] {
+        TapMarkRecorder.marks(in: directory(for: id))
+    }
+
     /// Every processed image across every recording, newest recording first.
     func allImages() -> [SightingImage] {
         recordings.flatMap { images(for: $0.id) }
@@ -337,9 +361,12 @@ final class RecordingStore: ObservableObject {
         let inImages = present(imagesDirectory(for: id))
         let inSignals = present(signalsDirectory(for: id))
         let inAssets = present(assetsDirectory(for: id))
+        let inTaps = present(tapsDirectory(for: id))
         let inPavement = present(pavementDirectory(for: id))
 
-        func sightingImages(in existing: Set<String>, kind: PhotoKind) -> [SightingImage] {
+        func sightingImages(
+            in existing: Set<String>, kind: PhotoKind, from sightings: [Sighting]
+        ) -> [SightingImage] {
             sightings.compactMap { sighting in
                 let fileName = "\(sighting.descriptionText).jpg"
                 guard existing.contains(fileName) else { return nil }
@@ -350,9 +377,12 @@ final class RecordingStore: ObservableObject {
         }
 
         let photos = RecordingPhotos(
-            sight: sightingImages(in: inImages, kind: .sightDistance),
-            signals: sightingImages(in: inSignals, kind: .signal),
-            assets: sightingImages(in: inAssets, kind: .asset),
+            sight: sightingImages(in: inImages, kind: .sightDistance, from: sightings),
+            signals: sightingImages(in: inSignals, kind: .signal, from: sightings),
+            // Tap photos are asset photos — same tags, same review — filed
+            // from their own folder and record.
+            assets: sightingImages(in: inAssets, kind: .asset, from: sightings)
+                + sightingImages(in: inTaps, kind: .asset, from: tapSightings(for: id)),
             pavement: segments.compactMap { segment in
                 let fileName = PavementImage.fileName(for: segment)
                 guard inPavement.contains(fileName) else { return nil }
@@ -365,7 +395,7 @@ final class RecordingStore: ObservableObject {
 
     /// Asset photos for one drive, newest first.
     func assetImages(for id: UUID) -> [SightingImage] {
-        images(for: id, in: assetsDirectory(for: id), kind: .asset)
+        allPhotos(for: id).assets
     }
 
     func allAssetImages() -> [SightingImage] {
@@ -373,7 +403,10 @@ final class RecordingStore: ObservableObject {
     }
 
     func assetImageURL(_ image: SightingImage) -> URL {
-        assetsDirectory(for: image.recordingID).appendingPathComponent(image.fileName)
+        let directory = TapPhoto.isTap(image.sighting)
+            ? tapsDirectory(for: image.recordingID)
+            : assetsDirectory(for: image.recordingID)
+        return directory.appendingPathComponent(image.fileName)
     }
 
     func images(for id: UUID) -> [SightingImage] {
@@ -463,6 +496,17 @@ final class RecordingStore: ObservableObject {
     func saveSightings(_ sightings: [Sighting], for id: UUID) throws {
         photoCache[id] = nil
         try sightings.jsonData().write(to: sightingsURL(for: id), options: .atomic)
+    }
+
+    func saveTapSightings(_ sightings: [Sighting], for id: UUID) throws {
+        photoCache[id] = nil
+        try sightings.jsonData().write(to: tapSightingsURL(for: id), options: .atomic)
+    }
+
+    func clearTapPhotos(for id: UUID) {
+        photoCache[id] = nil
+        try? fileManager.removeItem(at: tapsDirectory(for: id))
+        try? fileManager.removeItem(at: tapSightingsURL(for: id))
     }
 
     func saveMotion(_ samples: [MotionSample], for id: UUID) throws {

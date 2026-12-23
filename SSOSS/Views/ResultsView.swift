@@ -25,29 +25,41 @@ struct DrivingEventsDestination: Hashable {}
 struct ResultsView: View {
     /// The galleries the Process tab groups photos into.
     ///
-    /// `PhotoKind` has four cases; transit stops are asset photos taken against
-    /// a GTFS feed, which is a different survey answering different questions,
-    /// so they are looked for separately from signs and other roadside assets.
-    enum PhotoGroup: String, CaseIterable, Identifiable {
+    /// `PhotoKind` has four cases, and asset photos are split further: transit
+    /// stops are a different survey answering different questions, each asset
+    /// file imported is its own inventory and gets its own gallery, and photos
+    /// cut at Photo-Tap marks — things the driver saw that no file listed —
+    /// are gathered on their own.
+    enum PhotoGroup: Hashable, Identifiable {
         case sightDistance
         case signal
         case pavement
         case transit
+        case tapped
+        /// One imported asset list, GBFS feed or other asset source.
+        case assetFile(UUID)
+        /// Asset photos whose source has since been removed.
         case asset
 
-        var id: String { rawValue }
+        var id: Self { self }
 
         var kind: PhotoKind {
             switch self {
             case .sightDistance: .sightDistance
             case .signal: .signal
             case .pavement: .pavement
-            case .transit, .asset: .asset
+            case .transit, .tapped, .assetFile, .asset: .asset
             }
         }
+    }
 
-        var title: String { self == .transit ? "Transit stops" : kind.title }
-        var symbolName: String { self == .transit ? "bus" : kind.symbolName }
+    /// One gallery as drawn: its group, and the name and symbol it is shown
+    /// under — an asset file's own name, which the group alone cannot supply.
+    struct GallerySection {
+        let group: PhotoGroup
+        let title: String
+        let symbolName: String
+        let photos: [TaggablePhoto]
     }
 
     @EnvironmentObject var app: AppState
@@ -336,7 +348,7 @@ struct ResultsView: View {
     /// than with `DisclosureGroup`, which indents its content and would leave
     /// the grid narrower than the one above it.
     private func sectionHeader(
-        _ section: (group: PhotoGroup, photos: [TaggablePhoto]),
+        _ section: GallerySection,
         isOpen: Bool,
         total: Int,
         proxy: ScrollViewProxy
@@ -359,9 +371,10 @@ struct ResultsView: View {
             }
         } label: {
             HStack(spacing: 8) {
-                Image(systemName: section.group.symbolName)
+                Image(systemName: section.symbolName)
                     .frame(width: 20)
-                Text(section.group.title)
+                Text(section.title)
+                    .lineLimit(1)
                 Text("\(section.photos.count)")
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -611,12 +624,38 @@ struct ResultsView: View {
 
     /// Grouped for display, in the fixed gallery order rather than however the
     /// files happened to be read.
-    private var sections: [(group: PhotoGroup, photos: [TaggablePhoto])] {
-        let all = filtered
-        let blocks = transitIDBlocks
-        return PhotoGroup.allCases.compactMap { group in
-            let items = all.filter { self.group(of: $0, transitBlocks: blocks) == group }
-            return items.isEmpty ? nil : (group, items)
+    private var sections: [GallerySection] {
+        let assetSources = app.sources.sources.filter { $0.kind.producesAssets }
+        let byBlock = Dictionary(
+            assetSources.map { ($0.idBlock, $0) }, uniquingKeysWith: { first, _ in first }
+        )
+
+        var buckets: [PhotoGroup: [TaggablePhoto]] = [:]
+        for photo in filtered {
+            buckets[group(of: photo, sourcesByBlock: byBlock), default: []].append(photo)
+        }
+
+        let fixed: [PhotoGroup] = [.sightDistance, .signal, .pavement, .transit, .tapped]
+        let files = assetSources.filter { $0.kind != .gtfs }.map { PhotoGroup.assetFile($0.id) }
+        return (fixed + files + [.asset]).compactMap { group in
+            guard let items = buckets[group], !items.isEmpty else { return nil }
+            let (title, symbol) = presentation(of: group, sources: assetSources)
+            return GallerySection(group: group, title: title, symbolName: symbol, photos: items)
+        }
+    }
+
+    private func presentation(
+        of group: PhotoGroup, sources: [DataSource]
+    ) -> (title: String, symbolName: String) {
+        switch group {
+        case .transit: return ("Transit stops", "bus")
+        case .tapped: return ("Tapped photos", "hand.tap")
+        case .assetFile(let id):
+            guard let source = sources.first(where: { $0.id == id }) else {
+                return (PhotoKind.asset.title, PhotoKind.asset.symbolName)
+            }
+            return (source.displayName, source.kind.symbolName)
+        default: return (group.kind.title, group.kind.symbolName)
         }
     }
 
@@ -625,25 +664,26 @@ struct ResultsView: View {
         total == 1 || expanded.contains(group)
     }
 
-    private func group(of photo: TaggablePhoto, transitBlocks: Set<Int>) -> PhotoGroup {
+    /// Which gallery a photo belongs in.
+    ///
+    /// A stored sighting keeps no reference to the source it came from except
+    /// the block its object id sits in, so that is what separates a
+    /// photographed bus stop from a sign, and one asset file from another —
+    /// all of them are `.asset` photos. A tap photo says so in its own record.
+    private func group(
+        of photo: TaggablePhoto, sourcesByBlock: [Int: DataSource]
+    ) -> PhotoGroup {
         switch photo.kind {
         case .sightDistance: return .sightDistance
         case .signal: return .signal
         case .pavement: return .pavement
         case .asset:
-            guard let objectID = photo.sighting?.objectID else { return .asset }
-            return transitBlocks.contains(objectID / DataSource.idBlockSize)
-                ? .transit : .asset
+            guard let sighting = photo.sighting else { return .asset }
+            if TapPhoto.isTap(sighting) { return .tapped }
+            guard let source = sourcesByBlock[sighting.objectID / DataSource.idBlockSize]
+            else { return .asset }
+            return source.kind == .gtfs ? .transit : .assetFile(source.id)
         }
-    }
-
-    /// The id blocks owned by transit feeds.
-    ///
-    /// A stored sighting keeps no reference to the feed it came from except the
-    /// block its object id sits in, so that is what separates a photographed
-    /// bus stop from a photographed sign — both are `.asset` photos.
-    private var transitIDBlocks: Set<Int> {
-        Set(app.sources.sources.filter { $0.kind == .gtfs }.map(\.idBlock))
     }
 
     private func tag(of photo: TaggablePhoto) -> TagID? {
