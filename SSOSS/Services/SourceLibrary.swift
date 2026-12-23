@@ -284,11 +284,12 @@ final class SourceLibrary: ObservableObject {
         reload()
     }
 
-    /// Change how far short of a stop its photo is taken.
+    /// Change how far short of a stop or an asset its photo is taken.
     ///
+    /// Nil puts an asset list back to the distance each of its rows gives.
     /// Only the specs are rebuilt — the cached stops and the raw feed are
     /// untouched, so this is instant and costs no re-derivation.
-    func setCaptureDistance(_ feet: Double, for id: UUID) {
+    func setCaptureDistance(_ feet: Double?, for id: UUID) {
         guard var source = sources.first(where: { $0.id == id }),
               source.captureDistanceFeet != feet
         else { return }
@@ -561,8 +562,18 @@ final class SourceLibrary: ObservableObject {
 
             case .csvTargets:
                 guard let text = String(data: data, encoding: .utf8) else { continue }
-                combined += CSVTargetReader.read(text).targets.map {
-                    renumber($0, into: source)
+                let override = source.captureDistanceFeet
+                combined += CSVTargetReader.read(text).targets.map { target in
+                    var spec = renumber(target, into: source)
+                    // One distance for the whole file, when one was chosen,
+                    // in place of each row's own. Only the legs that exist —
+                    // the others stay nil, which is what marks them absent.
+                    if let override {
+                        spec.captureDistancesFeet = spec.captureDistancesFeet.map {
+                            $0 == nil ? nil : override
+                        }
+                    }
+                    return spec
                 }
             }
         }

@@ -364,6 +364,17 @@ struct AppSettings: Codable, Equatable {
 
     static let signalDistanceChoices: [Double] = [0, 50, 75, 100, 150]
 
+    /// How far back along the route, in feet, a Photo-Tap photo is cut from.
+    ///
+    /// A tap is made beside the thing, or just short of it, so the frame from
+    /// that instant has it at the edge of the picture or already out of it.
+    /// 150 ft back matches what a tap file imported as an asset list was
+    /// always photographed from, so switching to the direct route changes no
+    /// picture anybody is used to.
+    var tapPhotoDistanceFeet: Double = 150
+
+    static let tapDistanceChoices: [Double] = [0, 50, 100, 150, 200, 300]
+
     /// Who a clearance is attributed to when nobody says otherwise.
     ///
     /// Not a stored setting. The app has no accounts, and the crew that trims a
@@ -452,6 +463,8 @@ struct AppSettings: Codable, Equatable {
         extraSignalDistancesFeet = try container.decodeIfPresent(
             Set<Double>.self, forKey: .extraSignalDistancesFeet)
             ?? defaults.extraSignalDistancesFeet
+        tapPhotoDistanceFeet = try container.decodeIfPresent(
+            Double.self, forKey: .tapPhotoDistanceFeet) ?? defaults.tapPhotoDistanceFeet
         timestampVideo = try container.decodeIfPresent(
             Bool.self, forKey: .timestampVideo) ?? defaults.timestampVideo
         timestampCorner = try container.decodeIfPresent(

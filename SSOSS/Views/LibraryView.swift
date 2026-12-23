@@ -695,11 +695,11 @@ struct RecordingDetailView: View {
 
                 Text(
                     "A position, a heading and an offset into this drive's video for "
-                        + "each place somebody tapped. The columns are an asset list, "
-                        + "so adding it as a source turns every mark into something a "
-                        + "later drive will photograph — and re-processing this drive "
-                        + "against it cuts frames at the marks from footage you "
-                        + "already have."
+                        + "each place somebody tapped. Processing cuts a photo at every "
+                        + "mark, listed under Tapped photos on the Process tab; how far "
+                        + "back it is taken from is in Settings. The columns are also an "
+                        + "asset list, so adding it as a source has later drives "
+                        + "photograph every mark too."
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)

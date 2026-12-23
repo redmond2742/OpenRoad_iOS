@@ -920,6 +920,14 @@ final class AppState: ObservableObject {
 
         case .asset:
             guard let sighting = photo.sighting else { return nil }
+            // A tap has no entry in any source: where it was made is in the
+            // drive's own tap file.
+            if TapPhoto.isTap(sighting) {
+                let number = TapPhoto.tapNumber(of: sighting)
+                return store.tapMarks(for: photo.recordingID)
+                    .first { $0.index == number }?
+                    .point
+            }
             return sources.intersections.first { $0.idNum == sighting.objectID }?.center
         }
     }

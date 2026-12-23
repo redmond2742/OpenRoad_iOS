@@ -49,6 +49,7 @@ struct SettingsView: View {
                     sourcesSection
                     processingSection
                     signalDistanceSection
+                    tapDistanceSection
                     taggingSection
                     captureSection
                     imageSection
@@ -431,6 +432,42 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: - Photo-Tap
+
+    private var tapDistanceSection: some View {
+        Section {
+            ForEach(AppSettings.tapDistanceChoices, id: \.self) { feet in
+                Button {
+                    app.settings.tapPhotoDistanceFeet = feet
+                } label: {
+                    HStack(spacing: 12) {
+                        let chosen = app.settings.tapPhotoDistanceFeet == feet
+                        Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(
+                                chosen ? Color.ssossAccent : Color.secondary.opacity(0.5)
+                            )
+                        Text(TapPhoto.distancePhrase(feet: feet))
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        } header: {
+            Text("Tapped photos")
+        } footer: {
+            Text(
+                "With Photo-Tap on, every tap on the camera picture during a drive marks "
+                    + "a spot. Processing cuts a photo for each one, taken this far back "
+                    + "along the route from where you tapped, so what you tapped for is "
+                    + "ahead of the camera rather than beside it. They are listed in their "
+                    + "own section on the Process tab.\n\n"
+                    + "Applies to the next processing run — re-process from the Recordings "
+                    + "list to apply it to drives you already have."
+            )
+        }
+    }
+
     // MARK: - Tagging
 
     private var taggingSection: some View {
@@ -738,9 +775,10 @@ struct SourceRow: View {
                 .labelsHidden()
             }
 
-            // Transit and bike share feeds have a capture distance to choose: a
-            // signal's comes from the MUTCD speed table and a CSV row carries
-            // its own.
+            // Every source of photographed things has a capture distance to
+            // choose; a signal's comes from the MUTCD speed table. An asset
+            // list starts at the distance each row gives and can be overridden
+            // for the whole file.
             if source.kind == .gtfs || source.kind == .gbfs {
                 Picker(
                     "Photo taken from",
@@ -753,6 +791,20 @@ struct SourceRow: View {
                 ) {
                     ForEach(DataSource.captureDistanceChoices, id: \.self) { feet in
                         Text("\(Int(feet)) ft back").tag(feet)
+                    }
+                }
+                .font(.caption)
+            } else if source.kind == .csvTargets {
+                Picker(
+                    "Photo taken from",
+                    selection: Binding(
+                        get: { source.captureDistanceFeet },
+                        set: { app.sources.setCaptureDistance($0, for: source.id) }
+                    )
+                ) {
+                    Text("As in the file").tag(Double?.none)
+                    ForEach(DataSource.captureDistanceChoices, id: \.self) { feet in
+                        Text("\(Int(feet)) ft back").tag(Double?.some(feet))
                     }
                 }
                 .font(.caption)

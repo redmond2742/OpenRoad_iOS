@@ -176,6 +176,7 @@ final class ProcessingService: ObservableObject {
         if !intersections.isEmpty { store.clearSightingImages(for: recording.id) }
         store.clearPavement(for: recording.id)
         store.clearDrivingEvents(for: recording.id)
+        store.clearTapPhotos(for: recording.id)
 
         activeRecordingID = recording.id
         progress = 0
@@ -229,6 +230,7 @@ final class ProcessingService: ObservableObject {
         var images: Int
         var pavement: Int
         var events: Int
+        var taps: Int = 0
     }
 
     private func run(
@@ -253,6 +255,11 @@ final class ProcessingService: ObservableObject {
             generator: generator, duration: duration, settings: settings
         )
 
+        let taps = try await extractTapPhotos(
+            recording, track: track, generator: generator,
+            duration: duration, settings: settings
+        )
+
         let pavement = try await extractPavement(
             recording, track: track, generator: generator,
             duration: duration, settings: settings
@@ -268,7 +275,8 @@ final class ProcessingService: ObservableObject {
             sightings: sightingResult.sightings,
             images: sightingResult.images,
             pavement: pavement,
-            events: events
+            events: events,
+            taps: taps
         )
     }
 
@@ -369,6 +377,72 @@ final class ProcessingService: ObservableObject {
         }
 
         return (sightings.count, written)
+    }
+
+    // MARK: - Photo-Tap
+
+    /// Photograph every Photo-Tap mark made on the drive.
+    ///
+    /// Each frame is cut a set distance back along the route from where the
+    /// tap was made — `AppSettings.tapPhotoDistanceFeet` — so the thing that
+    /// prompted it is ahead of the camera rather than beside it. Needs no
+    /// source loaded: the drive's own `taps.csv` is the whole input.
+    private func extractTapPhotos(
+        _ recording: Recording,
+        track: [TrackPoint],
+        generator: AVAssetImageGenerator,
+        duration: Double,
+        settings: AppSettings
+    ) async throws -> Int {
+        let marks = store.tapMarks(for: recording.id)
+        guard !marks.isEmpty else { return 0 }
+
+        statusText = "Photographing taps…"
+        let sightings = marks.map {
+            TapPhoto.sighting(
+                for: $0, track: track, distanceBackFeet: settings.tapPhotoDistanceFeet
+            )
+        }
+        try store.saveTapSightings(sightings, for: recording.id)
+
+        let directory = store.tapsDirectory(for: recording.id)
+        try FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true
+        )
+
+        let videoStart = recording.videoStartWallClock.timeIntervalSince1970
+        var written = 0
+        for sighting in sightings {
+            try Task.checkCancellation()
+            let offset = sighting.timestamp - videoStart
+            guard offset >= 0, offset <= duration else { continue }
+
+            let time = CMTime(seconds: offset, preferredTimescale: 600)
+            guard let cgImage = try? await generator.image(at: time).image else { continue }
+
+            var image = UIImage(cgImage: cgImage)
+            if settings.labelImages {
+                image = Self.label(image, text: Self.tapLabelText(sighting: sighting))
+            }
+            let location = settings.writeGPSExif
+                ? SightingEngine.location(at: sighting.timestamp, in: track)
+                : nil
+            let url = directory.appendingPathComponent("\(sighting.descriptionText).jpg")
+            if Self.writeJPEG(image, to: url, location: location) { written += 1 }
+        }
+        return written
+    }
+
+    static func tapLabelText(sighting: Sighting) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MMM d, yyyy 'at' h:mm:ss a"
+        let parts = [
+            "Tap \(TapPhoto.tapNumber(of: sighting))",
+            TapPhoto.distancePhrase(feet: sighting.sightDistanceFeet).lowercased(),
+            sighting.legName.map { "\($0) travel" },
+            formatter.string(from: Date(timeIntervalSince1970: sighting.timestamp)),
+        ]
+        return parts.compactMap { $0 }.joined(separator: " — ")
     }
 
     // MARK: - Pavement condition
@@ -557,6 +631,9 @@ final class ProcessingService: ObservableObject {
         var parts: [String] = []
         if result.images > 0 {
             parts.append("\(result.images) sight-distance image\(result.images == 1 ? "" : "s")")
+        }
+        if result.taps > 0 {
+            parts.append("\(result.taps) tapped photo\(result.taps == 1 ? "" : "s")")
         }
         if result.pavement > 0 {
             parts.append("\(result.pavement) pavement photo\(result.pavement == 1 ? "" : "s")")

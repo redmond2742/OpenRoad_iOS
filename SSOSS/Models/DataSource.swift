@@ -94,18 +94,20 @@ struct DataSource: Identifiable, Codable, Equatable {
     var warnings: [String]
     var errors: [String]
 
-    /// How far short of a stop its photo is taken, for a transit feed.
+    /// How far short of a stop or an asset its photo is taken.
     ///
     /// GTFS has no equivalent of a posted speed or a MUTCD table — how much of
     /// the frame a bus stop should fill is a survey decision, so it is stored
-    /// per source and can be changed without re-importing.
+    /// per source and can be changed without re-importing. For an asset list,
+    /// nil means each row's own `distance_ft` (150 ft where a row gives none),
+    /// and a value overrides every row of the file.
     var captureDistanceFeet: Double?
 
     /// How many timing patterns a coordination source carries. Zero for every
     /// other kind, which carry none.
     var patternCount: Int = 0
 
-    static let captureDistanceChoices: [Double] = [50, 75, 100]
+    static let captureDistanceChoices: [Double] = [25, 50, 75, 100, 150, 200, 300]
 
     /// Ids are spaced far enough apart that no real agency inventory reaches
     /// the next block.
@@ -203,6 +205,7 @@ struct DataSource: Identifiable, Codable, Equatable {
                 + "\(signalCount) signal\(signalCount == 1 ? "" : "s")"
         case .csvTargets:
             "\(intersectionCount) asset\(intersectionCount == 1 ? "" : "s")"
+                + (captureDistanceFeet.map { " · \(Int($0)) ft" } ?? "")
         }
     }
 }

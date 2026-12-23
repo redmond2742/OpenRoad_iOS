@@ -307,6 +307,9 @@ struct SightingImage: Identifiable, Codable, Hashable {
 
     var isAsset: Bool { kind == .asset }
 
+    /// Cut at a Photo-Tap mark rather than at a target from a loaded source.
+    var isTap: Bool { TapPhoto.isTap(sighting) }
+
     /// An asset's own name, or the intersection a signal approach belongs to.
     ///
     /// The CSV's `name` column is the whole point of naming an asset, so it is
@@ -320,6 +323,12 @@ struct SightingImage: Identifiable, Codable, Hashable {
     }
 
     var detail: String {
+        if isTap {
+            return [TapPhoto.distancePhrase(feet: sighting.sightDistanceFeet),
+                    sighting.legName.map { "\($0) travel" }]
+                .compactMap { $0 }
+                .joined(separator: " · ")
+        }
         if isAsset {
             let bits = [assetKind, "\(Int(sighting.sightDistanceFeet)) ft from",
                         sighting.legName.map { "\($0) travel" }]
